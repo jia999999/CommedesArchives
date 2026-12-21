@@ -25,7 +25,8 @@
   #login { max-width: 360px; margin: 12vh auto 0; }
   #login h2 { font-size: 18px; margin-bottom: 16px; }
   label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #666; margin-bottom: 5px; }
-  input[type=text], input[type=password], input[type=search], textarea { width: 100%; padding: 10px 12px; border: 1px solid #d5d5d5; border-radius: 6px; background: #fff; font-size: 15px; }
+  /* 16 px minimum : évite le zoom automatique de Safari sur iPhone */
+  input[type=text], input[type=password], input[type=search], textarea { width: 100%; padding: 11px 12px; border: 1px solid #d5d5d5; border-radius: 8px; background: #fff; font-size: 16px; }
   input:focus, textarea:focus { outline: 2px solid #111; outline-offset: -1px; }
   .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #333; text-transform: none; letter-spacing: 0; }
   .error { color: #b00020; font-size: 14px; margin-top: 10px; }
@@ -78,6 +79,66 @@
   .toast.err { background: #b00020; }
   .hint { font-size: 13px; color: #777; margin-top: 8px; }
   @media (max-width: 600px) { main { padding: 12px; } .card { padding: 14px; } }
+
+  /* ----- Formulaire (pensé pour le téléphone) ----- */
+  #editView { max-width: 760px; margin: 0 auto; padding-bottom: 96px; }
+  .ed-top { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .ed-top h2 { flex: 1; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .iconbtn { border: 1px solid #ddd; background: #fff; border-radius: 10px; min-width: 44px; height: 44px; font-size: 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; color: #111; text-decoration: none; }
+  .iconbtn.danger { color: #b00020; border-color: #f0c4cb; }
+  .block { background: #fff; border: 1px solid #e8e8e8; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .block h3 { margin: 0 0 12px; font-size: 12px; color: #666; }
+  .bigbtn { width: 100%; border: 0; border-radius: 12px; background: #111; color: #fff; font-size: 17px; font-weight: 600; padding: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .bigbtn.ghost { background: #f1f1f1; color: #111; }
+  .bigbtn:disabled { opacity: .5; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tagrow { display: flex; gap: 14px; align-items: flex-start; }
+  #editView .tagpic { width: 104px; min-width: 104px; aspect-ratio: 1; border-radius: 10px; }
+  .tagside { flex: 1; min-width: 0; }
+  .tagside .ocrstate { margin: 0 0 10px; font-size: 15px; }
+  .smallacts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .summary { margin-top: 14px; border-top: 1px solid #eee; padding-top: 14px; }
+  .sum-code { font-size: 26px; font-weight: 700; letter-spacing: .04em; }
+  .sum-code small { font-size: 15px; font-weight: 500; color: #666; margin-left: 8px; letter-spacing: 0; }
+  .sum-lines { margin-top: 6px; font-size: 15px; line-height: 1.5; color: #333; }
+  .sum-lines b { font-weight: 600; }
+  .linkbtn { background: none; border: 0; color: #0b57d0; font-size: 15px; padding: 10px 0 0; cursor: pointer; }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .fgrid .wide { grid-column: 1 / -1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chip { border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 8px 13px; font-size: 15px; cursor: pointer; }
+  .chip.on { background: #111; color: #fff; border-color: #111; }
+  .seg { display: inline-flex; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; }
+  .seg button { border: 0; background: #fff; padding: 11px 18px; font-size: 15px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid #ddd; }
+  .seg button.on { background: #111; color: #fff; }
+  .switchrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 16px; padding: 4px 0; }
+  .switch { position: relative; width: 52px; height: 32px; flex: none; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #ccc; border-radius: 999px; transition: .2s; cursor: pointer; }
+  .switch span::before { content: ''; position: absolute; width: 26px; height: 26px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  .switch input:checked + span { background: #0a7a3d; }
+  .switch input:checked + span::before { transform: translateX(20px); }
+  details.ocr summary { cursor: pointer; font-size: 14px; color: #666; padding: 6px 0; }
+  .photoacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  #editView .slots { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #editView .slot .acts { padding: 4px; gap: 2px; }
+  #editView .slot .acts .btn { padding: 6px 8px; font-size: 14px; }
+  #editView .slot .info { display: none; }
+  .bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-top: 1px solid #e5e5e5; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
+  .bottombar .in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+  .bottombar .state { flex: 1; font-size: 14px; color: #666; }
+  .bottombar .state.ok { color: #0a7a3d; } .bottombar .state.err { color: #b00020; }
+  .bottombar .bigbtn { width: auto; padding: 13px 18px; font-size: 16px; }
+  .fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 20; border: 0; border-radius: 999px; background: #111; color: #fff; font-size: 16px; font-weight: 600; padding: 16px 20px; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; }
+  @media (max-width: 600px) {
+    header { padding: 10px 14px; }
+    header h1 { font-size: 12px; letter-spacing: .1em; }
+    .list { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toolbar #newBtn { display: none; }
+    .block { padding: 14px; }
+  }
+  @media (min-width: 601px) { .fab { display: none; } }
 </style>
 </head>
 <body>
@@ -107,69 +168,108 @@
     </div>
     <p class="count" id="count"></p>
     <div class="list" id="list"></div>
+    <button class="fab" id="fabNew">📷 Nouvelle pièce</button>
   </section>
 
   <!-- Formulaire -->
-  <section class="card hidden" id="editView">
-    <div class="form-head">
-      <button class="btn ghost small" id="backBtn">← Retour</button>
-      <h2 id="editTitle">Nouvel article</h2>
-      <button class="btn danger small hidden" id="deleteBtn">Supprimer</button>
+  <section class="hidden" id="editView">
+    <div class="ed-top">
+      <button class="iconbtn" id="backBtn" title="Retour à la liste">←</button>
+      <h2 id="editTitle">Nouvelle pièce</h2>
+      <button class="iconbtn danger hidden" id="deleteBtn" title="Supprimer la pièce">🗑</button>
     </div>
 
     <!-- 1. Étiquette -->
-    <div class="tagbox">
-      <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
-      <div>
-        <h3 style="margin:0 0 6px">1 · Étiquette</h3>
-        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien nette : le code et l'année AD sont lus automatiquement (japonais compris).</p>
-        <div class="ocrstate" id="ocrState"></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap">
-          <button class="btn small" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
-          <button class="btn ghost small hidden" type="button" id="rereadBtn">Relire l'étiquette</button>
-          <a class="btn ghost small hidden" id="tagOrigBtn" target="_blank" rel="noopener">Original</a>
-          <button class="btn danger small hidden" type="button" id="tagDelBtn">✕</button>
+    <div class="block">
+      <h3>1 · Étiquette</h3>
+      <div class="tagrow">
+        <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
+        <div class="tagside">
+          <div class="ocrstate" id="ocrState"></div>
+          <button class="bigbtn" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
+          <div class="smallacts" style="margin-top:8px">
+            <button class="btn ghost small hidden" type="button" id="rereadBtn">Relire</button>
+            <a class="btn ghost small hidden" id="tagOrigBtn" target="_blank" rel="noopener">Original</a>
+            <button class="btn danger small hidden" type="button" id="tagDelBtn">Supprimer</button>
+          </div>
         </div>
       </div>
+      <div class="summary hidden" id="summary"></div>
     </div>
     <input type="file" id="tagInput" accept="image/*" capture="environment" class="hidden">
 
-    <form id="articleForm" autocomplete="off">
-      <h3 style="margin-top:0">2 · Identification</h3>
-      <div class="grid">
-        <div class="field"><label for="f_code">Code étiquette</label><input type="text" id="f_code" name="code" placeholder="ex. HN-T048" autocapitalize="characters"></div>
-        <div class="field"><label for="f_ad">Année AD</label><input type="text" id="f_ad" name="ad" list="dl_ad" inputmode="numeric" placeholder="ex. 2004"></div>
-        <div class="field derived"><label for="f_gamme">Gamme</label><input type="text" id="f_gamme" name="gamme" list="dl_gamme"></div>
-        <div class="field derived"><label for="f_saison">Saison</label><input type="text" id="f_saison" name="saison" list="dl_saison"></div>
-        <div class="field derived"><label for="f_type">Type</label><input type="text" id="f_type" name="type" list="dl_type"></div>
-        <div class="field derived"><label for="f_num">Numéro</label><input type="text" id="f_num" name="num"></div>
+    <form id="articleForm" autocomplete="off" onsubmit="return false">
+      <!-- 2. Identification (repliée quand l'étiquette a été lue) -->
+      <div class="block" id="idBlock">
+        <h3>2 · Identification</h3>
+        <div class="fgrid">
+          <div><label for="f_code">Code étiquette</label><input type="text" id="f_code" name="code" placeholder="HN-T048" autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+          <div><label for="f_ad">Année AD</label><input type="text" id="f_ad" name="ad" list="dl_ad" inputmode="numeric" placeholder="2004" maxlength="4"></div>
+          <div class="wide"><label for="f_gamme">Gamme</label><input type="text" id="f_gamme" name="gamme" list="dl_gamme"></div>
+          <div><label for="f_saison">Saison</label><input type="text" id="f_saison" name="saison" list="dl_saison"></div>
+          <div><label for="f_type">Type</label><input type="text" id="f_type" name="type" list="dl_type"></div>
+          <div><label for="f_num">Numéro</label><input type="text" id="f_num" name="num" inputmode="numeric"></div>
+        </div>
+        <p class="hint" id="deriveHint">Gamme, saison, type et numéro se remplissent à partir du code et de l'année AD.</p>
       </div>
-      <p class="hint" id="deriveHint">Gamme, saison, type et numéro se remplissent à partir du code et de l'année AD. Tu peux les corriger.</p>
 
-      <h3>3 · Détails</h3>
-      <div class="grid">
-        <div class="field"><label for="f_name">Nom</label><input type="text" id="f_name" name="name"></div>
-        <div class="field"><label for="f_collab">Collaboration</label><input type="text" id="f_collab" name="collab" list="dl_collab"></div>
-        <div class="field"><label for="f_material">Matériau</label><input type="text" id="f_material" name="material" list="dl_material"></div>
-        <div class="field"><label for="f_color">Couleur</label><input type="text" id="f_color" name="color" list="dl_color"></div>
-        <div class="field"><label for="f_verif">Vérif</label><input type="text" id="f_verif" name="verif" list="dl_verif"></div>
-        <div class="field wide"><label for="f_ocr">Texte lu sur l'étiquette (OCR)</label><textarea id="f_ocr" name="ocr" rows="4"></textarea></div>
-        <div class="field wide"><label class="check"><input type="checkbox" id="f_front" name="front"> Afficher sur la page d'accueil</label></div>
-      </div>
-      <div style="margin-top:18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
-        <button class="btn" type="submit" id="saveBtn">Enregistrer</button>
-        <span class="hint" id="saveState"></span>
+      <!-- 3. Détails -->
+      <div class="block">
+        <h3>3 · Détails</h3>
+        <label for="f_name">Nom</label>
+        <input type="text" id="f_name" name="name" placeholder="ex. Veste déstructurée" style="margin-bottom:14px">
+
+        <label>Couleur</label>
+        <div class="chips" id="chips_color"></div>
+        <input type="text" id="f_color" name="color" list="dl_color" placeholder="Autre couleur…" style="margin-bottom:14px">
+
+        <label>Matériau</label>
+        <div class="chips" id="chips_material"></div>
+        <input type="text" id="f_material" name="material" list="dl_material" placeholder="Autre matériau…" style="margin-bottom:14px">
+
+        <label>Collaboration</label>
+        <div class="chips" id="chips_collab"></div>
+        <input type="text" id="f_collab" name="collab" list="dl_collab" placeholder="Aucune" style="margin-bottom:14px">
+
+        <div class="switchrow" style="margin-bottom:10px">
+          <span>Vérifiée</span>
+          <div class="seg" id="segVerif"><button type="button" data-v="Y">Oui</button><button type="button" data-v="N">Non</button></div>
+        </div>
+        <input type="hidden" id="f_verif" name="verif">
+
+        <div class="switchrow">
+          <span>Afficher sur la page d'accueil</span>
+          <label class="switch" style="margin:0"><input type="checkbox" id="f_front" name="front"><span></span></label>
+        </div>
+
+        <details class="ocr" style="margin-top:12px">
+          <summary>Texte lu sur l'étiquette (OCR)</summary>
+          <textarea id="f_ocr" name="ocr" rows="5" style="margin-top:6px"></textarea>
+        </details>
       </div>
     </form>
 
-    <h3>4 · Photos de la pièce</h3>
-    <p class="hint" style="margin:-4px 0 12px">La photo 1 est la photo principale. L'original est conservé en pleine qualité ; le site affiche une version optimisée.</p>
-    <div class="slots" id="slots"></div>
-    <div style="margin-top:12px">
-      <button class="btn ghost small" id="multiBtn">Ajouter plusieurs photos…</button>
+    <!-- 4. Photos -->
+    <div class="block">
+      <h3>4 · Photos de la pièce</h3>
+      <div class="photoacts">
+        <button class="bigbtn" type="button" id="camBtn">📷 Prendre une photo</button>
+        <button class="bigbtn ghost" type="button" id="multiBtn">🖼 Galerie</button>
+      </div>
+      <div class="slots" id="slots"></div>
+      <p class="hint">La 1re photo est la photo principale. Les originaux sont conservés en pleine qualité.</p>
     </div>
     <input type="file" id="fileInput" accept="image/*" class="hidden">
+    <input type="file" id="camInput" accept="image/*" capture="environment" class="hidden">
     <input type="file" id="multiInput" accept="image/*" multiple class="hidden">
+
+    <div class="bottombar">
+      <div class="in">
+        <div class="state" id="saveState"></div>
+        <button class="bigbtn ghost" type="button" id="doneBtn">Terminé</button>
+        <button class="bigbtn" type="button" id="nextBtn">+ Suivante</button>
+      </div>
+    </div>
   </section>
 
   <!-- Tables de correspondance -->
@@ -410,27 +510,122 @@
     const item = e.target.closest('.item');
     if (item) openEditor(articles.find((a) => String(a.id) === item.dataset.id));
   });
-  $('newBtn').addEventListener('click', () => openEditor(null));
+  function newPiece() { openEditor(null); pickTag(); }
+  $('newBtn').addEventListener('click', newPiece);
+  $('fabNew').addEventListener('click', newPiece);
 
   // ---------- Formulaire ----------
   function openEditor(article) {
+    clearTimeout(autoTimer);
     current = article;
     dirty = false;
-    $('editTitle').textContent = article ? (article.name || article.code || 'Article #' + article.id) : 'Nouvel article';
+    $('editTitle').textContent = article ? (article.name || article.code || 'Pièce #' + article.id) : 'Nouvelle pièce';
     $('deleteBtn').classList.toggle('hidden', !article);
     for (const f of FIELDS) $('f_' + f).value = article ? (article[f] || '') : '';
     $('f_front').checked = article ? article.front === 'Y' : false;
-    $('saveState').textContent = '';
-    setOcrState('');
+    $('f_ocr').closest('details').open = false;
+    setSaveState(article ? 'Enregistré ✓' : '', 'ok');
+    setOcrState(article ? '' : 'Commence par photographier l\'étiquette.');
     updateAdChoices();
+    renderChips();
+    renderVerif();
+    renderSummary(!article || !article.code || !article.saison);
     renderTag();
     renderSlots();
     show('editView');
   }
 
-  $('articleForm').addEventListener('input', () => { dirty = true; $('saveState').textContent = 'Modifications non enregistrées'; });
+  // Enregistrement automatique (pas de bouton à chercher)
+  let autoTimer = null;
+  function markDirty() {
+    dirty = true;
+    setSaveState('Modifications…');
+    clearTimeout(autoTimer);
+    autoTimer = setTimeout(() => autoSave(), 900);
+  }
+  async function autoSave() {
+    clearTimeout(autoTimer);
+    if (!dirty) return;
+    const data = formData();
+    if (!current && !FIELDS.some((f) => String(data[f]).trim())) return;
+    try { await save(true); } catch (err) { setSaveState('Erreur : ' + err.message, 'err'); }
+  }
+  function setSaveState(text, kind = '') {
+    $('saveState').textContent = text;
+    $('saveState').className = 'state' + (kind ? ' ' + kind : '');
+  }
+  $('articleForm').addEventListener('input', (e) => {
+    markDirty();
+    if (['f_color', 'f_material', 'f_collab'].includes(e.target.id)) renderChips();
+  });
+  $('articleForm').addEventListener('change', () => markDirty());
   $('f_code').addEventListener('input', () => { $('f_code').value = $('f_code').value.toUpperCase(); applyDerived(); });
   $('f_ad').addEventListener('input', () => applyDerived());
+  ['f_gamme', 'f_saison', 'f_type', 'f_num'].forEach((id) => $(id).addEventListener('input', () => renderSummary()));
+
+  // Boutons de choix rapides (valeurs les plus utilisées)
+  const CHIP_FIELDS = { color: 8, material: 6, collab: 5 };
+  function topValues(f, n) {
+    const counts = new Map();
+    for (const a of articles) {
+      const v = String(a[f] || '').trim();
+      if (v) counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    return [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'fr')).slice(0, n).map((e) => e[0]);
+  }
+  function renderChips() {
+    for (const [f, n] of Object.entries(CHIP_FIELDS)) {
+      const cur = $('f_' + f).value.trim();
+      const vals = topValues(f, n);
+      if (cur && !vals.includes(cur)) vals.unshift(cur);
+      $('chips_' + f).innerHTML = vals.map((v) => `<button type="button" class="chip ${v === cur ? 'on' : ''}" data-f="${f}" data-v="${esc(v)}">${esc(v)}</button>`).join('');
+    }
+  }
+  document.querySelectorAll('.chips').forEach((box) => box.addEventListener('click', (e) => {
+    const c = e.target.closest('.chip');
+    if (!c) return;
+    const input = $('f_' + c.dataset.f);
+    input.value = input.value.trim() === c.dataset.v ? '' : c.dataset.v; // 2e appui = effacer
+    renderChips();
+    markDirty();
+  }));
+
+  function renderVerif() {
+    const v = $('f_verif').value.trim().toUpperCase();
+    document.querySelectorAll('#segVerif button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  }
+  $('segVerif').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    $('f_verif').value = $('f_verif').value === b.dataset.v ? '' : b.dataset.v;
+    renderVerif();
+    markDirty();
+  });
+
+  // Résumé lisible après lecture de l'étiquette ; les champs se replient
+  let idOpen = true;
+  function renderSummary(forceOpen) {
+    if (forceOpen !== undefined) idOpen = forceOpen;
+    const code = $('f_code').value.trim();
+    const v = (id) => $(id).value.trim();
+    const has = code && (v('f_saison') || v('f_gamme') || v('f_type'));
+    $('summary').classList.toggle('hidden', !has);
+    if (has) {
+      $('summary').innerHTML = `
+        <div class="sum-code">${esc(code)}${v('f_ad') ? `<small>AD${esc(v('f_ad'))}</small>` : ''}</div>
+        <div class="sum-lines">
+          ${v('f_saison') ? `<b>${esc(v('f_saison'))}</b><br>` : '<span style="color:#a15c00">Saison inconnue : choisis l\'année AD</span><br>'}
+          ${esc(v('f_gamme'))}${v('f_type') ? ' · ' + esc(v('f_type')) : ''}${v('f_num') ? ' · n°' + esc(v('f_num')) : ''}
+        </div>
+        <button type="button" class="linkbtn" id="toggleId">${idOpen ? 'Masquer le détail' : 'Corriger'}</button>`;
+    }
+    $('idBlock').classList.toggle('hidden', !!has && !idOpen);
+  }
+  $('summary').addEventListener('click', (e) => {
+    if (e.target.id !== 'toggleId') return;
+    renderSummary(!idOpen);
+    if (idOpen) $('f_code').focus();
+  });
 
   // Recalcule gamme / saison / type / numéro (comme les formules AppSheet)
   function applyDerived() {
@@ -443,7 +638,8 @@
     const hint = $('deriveHint');
     if (code && !d.num) hint.textContent = 'Code non reconnu : forme attendue « HN-T048 ». Tu peux remplir les champs à la main.';
     else if (code && !d.saison && parser.adChoices(code).length) hint.textContent = 'Choisis l\'année AD (imprimée sur l\'étiquette) pour trouver la saison.';
-    else hint.textContent = 'Gamme, saison, type et numéro se remplissent à partir du code et de l\'année AD. Tu peux les corriger.';
+    else hint.textContent = 'Gamme, saison, type et numéro se remplissent à partir du code et de l\'année AD.';
+    renderSummary();
   }
 
   function updateAdChoices() {
@@ -458,21 +654,30 @@
     return data;
   }
 
-  async function save(allowEmpty = false) {
+  // Les enregistrements passent l'un après l'autre (jamais deux créations en même temps)
+  let saveChain = Promise.resolve();
+  function save(allowEmpty = false) {
+    const run = saveChain.then(() => doSave(allowEmpty));
+    saveChain = run.catch(() => {});
+    return run;
+  }
+  async function doSave(allowEmpty) {
     const data = formData();
-    if (!current && !allowEmpty && !FIELDS.some((f) => data[f].trim())) throw new Error('Remplis au moins un champ (code ou nom par exemple)');
-    $('saveBtn').disabled = true;
+    if (!current && !allowEmpty && !FIELDS.some((f) => String(data[f]).trim())) throw new Error('Remplis au moins un champ (code ou nom par exemple)');
+    if (current && !dirty) return;
+    dirty = false;
+    setSaveState('Enregistrement…');
     try {
       const res = current
         ? await api('/api/admin/articles/' + current.id, { method: 'PUT', json: data })
         : await api('/api/admin/articles', { method: 'POST', json: data });
       setCurrent(res.article);
-      dirty = false;
-      $('saveState').textContent = 'Enregistré ✓';
+      setSaveState(dirty ? 'Modifications…' : 'Enregistré ✓', dirty ? '' : 'ok');
       $('deleteBtn').classList.remove('hidden');
-      $('editTitle').textContent = current.name || current.code || 'Article #' + current.id;
-    } finally {
-      $('saveBtn').disabled = false;
+      $('editTitle').textContent = current.name || current.code || 'Pièce #' + current.id;
+    } catch (err) {
+      dirty = true;
+      throw err;
     }
   }
 
@@ -482,17 +687,25 @@
     if (i >= 0) articles[i] = article; else articles.unshift(article);
   }
 
-  $('articleForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try { await save(); toast('Article enregistré'); } catch (err) { toast(err.message, true); }
-  });
-
-  $('backBtn').addEventListener('click', () => {
-    if (busySlots.size || tagBusy) return toast('Patiente, des photos sont en cours d\'envoi', true);
-    if (dirty && !confirm('Quitter sans enregistrer les modifications ?')) return;
+  // Quitter le formulaire : on enregistre d'abord ce qui reste
+  async function leaveEditor() {
+    if (busySlots.size || tagBusy) { toast('Patiente, des photos sont en cours d\'envoi', true); return false; }
+    try { await autoSave(); await saveChain; } catch { /* message déjà affiché */ }
+    if (dirty) { toast('Impossible d\'enregistrer : vérifie ta connexion', true); return false; }
     fillSuggestions();
     renderList();
+    return true;
+  }
+  $('backBtn').addEventListener('click', async () => { if (await leaveEditor()) show('listView'); });
+  $('doneBtn').addEventListener('click', async () => {
+    if (!(await leaveEditor())) return;
+    if (current) toast('Pièce enregistrée');
     show('listView');
+  });
+  $('nextBtn').addEventListener('click', async () => {
+    // Si tout est déjà enregistré : l'appareil photo s'ouvre tout de suite pour la pièce suivante
+    if (!dirty && !busySlots.size && !tagBusy) { fillSuggestions(); newPiece(); return; }
+    if (await leaveEditor()) { openEditor(null); toast('Pièce enregistrée · photographie l\'étiquette suivante'); }
   });
 
   $('deleteBtn').addEventListener('click', async () => {
@@ -522,7 +735,8 @@
     $('tagDelBtn').classList.toggle('hidden', !saved);
     $('tagOrigBtn').classList.toggle('hidden', !saved);
     if (saved) $('tagOrigBtn').href = current.tag_original;
-    $('tagBtn').textContent = url ? '📷 Changer la photo' : '📷 Photo de l\'étiquette';
+    $('tagBtn').textContent = url ? '📷 Reprendre la photo' : '📷 Photo de l\'étiquette';
+    $('tagBtn').classList.toggle('ghost', !!url);
   }
 
   $('tagPic').addEventListener('click', () => pickTag());
@@ -559,6 +773,7 @@
     try {
       // 1. L'article doit exister pour y ranger la photo
       setOcrState('Envoi de la photo…');
+      $('tagBtn').disabled = true;
       try { if (!current || dirty) await save(true); } catch (err) { setOcrState(err.message, 'err'); return; }
       const id = current.id;
       // 2. Envoi de la photo (original + versions web)
@@ -572,6 +787,7 @@
       setOcrState('Erreur : ' + err.message, 'err');
     } finally {
       tagBusy = false;
+      $('tagBtn').disabled = false;
       renderTag(current && current.tag_url ? null : localUrl);
     }
   }
@@ -593,16 +809,16 @@
         if (ad) $('f_ad').value = ad;
         applyDerived();
         const by = out.engine === 'google' ? ' (Google)' : ' (IA)';
-        setOcrState(`Code lu${by} : ${best.code}` + (ad ? ` · AD${ad}` : ' · année AD non lue, choisis-la ci-dessous') + ' — vérifie puis enregistre', ad ? 'ok' : 'warn');
-        if (!ad) $('f_ad').focus();
+        setOcrState(ad ? `Étiquette lue${by} — vérifie puis enregistre` : `Code lu${by}, mais pas l'année AD : choisis-la ci-dessous — vérifie puis enregistre`, ad ? 'ok' : 'warn');
       } else {
-        setOcrState('Code non trouvé sur la photo : tape-le à la main ou reprends une photo plus nette.', 'warn');
-        $('f_code').focus();
+        setOcrState('Code non trouvé : tape-le ci-dessous ou reprends une photo plus nette.', 'warn');
+        renderSummary(true);
       }
       dirty = true;
-      $('saveState').textContent = 'Modifications non enregistrées';
-      await save();
-      setOcrState($('ocrState').textContent.replace(' — vérifie puis enregistre', ' — enregistré, vérifie les champs'), $('ocrState').className.replace('ocrstate', '').trim());
+      await save(true);
+      renderSummary(!(best && ad && $('f_saison').value.trim()));
+      setOcrState($('ocrState').textContent.replace(' — vérifie puis enregistre', ' ✓'), $('ocrState').className.replace('ocrstate', '').trim());
+      if (best && ad) $('f_name').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
       setOcrState('Lecture automatique impossible (' + err.message + ') : tape le code à la main.', 'warn');
     }
@@ -663,21 +879,36 @@
         <div class="slot ${thumb ? 'filled' : ''}" data-pos="${pos}">
           <div class="pic" data-act="pick">
             <span class="pos">${pos}</span>
-            ${thumb ? `<img src="${esc(thumb)}" alt="">` : '+ Ajouter'}
+            ${thumb ? `<img src="${esc(thumb)}" alt="">` : '+'}
             ${busy ? `<div class="progress" id="prog_${pos}">Préparation…</div>` : ''}
           </div>
           ${thumb ? `
             <div class="acts">
-              <button class="btn ghost small" data-act="left" ${pos === 1 ? 'disabled' : ''} title="Déplacer à gauche">←</button>
-              <a class="btn ghost small" href="${esc(current['original_' + pos])}" target="_blank" rel="noopener" title="Ouvrir l'original">Original</a>
-              <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer à droite">→</button>
+              <button class="btn ghost small" data-act="left" ${pos === 1 ? 'disabled' : ''} title="Déplacer avant">←</button>
               <button class="btn danger small" data-act="del" title="Supprimer">✕</button>
+              <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer après">→</button>
             </div>
             <div class="info">${esc(name || '')}${size ? ' · ' + (size / 1048576).toFixed(1) + ' Mo' : ''}</div>` : ''}
         </div>`);
     }
     $('slots').innerHTML = html.join('');
+    const n = freeSlots().length;
+    $('camBtn').textContent = n === 6 ? '📷 Prendre une photo' : n ? `📷 Photo suivante (${6 - n}/6)` : '📷 6 photos max';
+    $('camBtn').disabled = n === 0;
+    $('multiBtn').disabled = n === 0;
   }
+
+  function freeSlots() {
+    const free = [];
+    for (let p = 1; p <= 6; p++) if (!(current && current['thumb_' + p]) && !busySlots.has(p)) free.push(p);
+    return free;
+  }
+  $('camBtn').addEventListener('click', () => { $('camInput').value = ''; $('camInput').click(); });
+  $('camInput').addEventListener('change', () => {
+    const file = $('camInput').files[0];
+    const pos = freeSlots()[0];
+    if (file && pos) uploadPhoto(pos, file);
+  });
 
   $('slots').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-act]');
@@ -708,8 +939,7 @@
   $('multiBtn').addEventListener('click', () => { $('multiInput').value = ''; $('multiInput').click(); });
   $('multiInput').addEventListener('change', async () => {
     const files = [...$('multiInput').files];
-    const free = [];
-    for (let p = 1; p <= 6; p++) if (!(current && current['thumb_' + p]) && !busySlots.has(p)) free.push(p);
+    const free = freeSlots();
     if (files.length > free.length) toast(`Seulement ${free.length} emplacement(s) libre(s) : les photos en trop sont ignorées`, true);
     for (let i = 0; i < Math.min(files.length, free.length); i++) await uploadPhoto(free[i], files[i]);
   });
@@ -723,8 +953,8 @@
     if (!file.type.startsWith('image/') && !/\.(heic|heif|tiff?)$/i.test(file.name)) return toast('Ce fichier n\'est pas une image', true);
     if (file.size > 95 * 1024 * 1024) return toast('Image trop lourde (95 Mo maximum)', true);
     try {
-      // L'article doit exister avant d'y attacher des photos
-      if (!current || dirty) await save();
+      // La pièce doit exister avant d'y attacher des photos
+      if (!current || dirty) await save(true);
     } catch (err) { return toast(err.message, true); }
 
     busySlots.add(pos);
@@ -735,7 +965,7 @@
       setProgress(pos, 'Enregistrement…');
       const res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
       if (current && current.id === id) setCurrent(res.article);
-      toast(`Photo ${pos} enregistrée`);
+      setSaveState(`Photo ${pos} enregistrée ✓`, 'ok');
     } catch (err) {
       toast(`Photo ${pos} : ${err.message}`, true);
     } finally {
