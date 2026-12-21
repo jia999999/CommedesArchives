@@ -2,6 +2,8 @@
 name = "commedesarchives-api"
 main = "src/index.js"
 compatibility_date = "2025-12-01"
+# Adresse publique en .workers.dev (nécessaire pour la page /admin et le site)
+workers_dev = true
 
 # La page d'administration est intégrée au Worker sous forme de texte
 [[rules]]
