@@ -44,7 +44,8 @@
   #login h2 { font-size: 18px; margin-bottom: 16px; }
   label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #666; margin-bottom: 5px; }
   /* 16 px minimum : évite le zoom automatique de Safari sur iPhone */
-  input[type=text], input[type=password], input[type=search], textarea { width: 100%; padding: 11px 12px; border: 1px solid #d5d5d5; border-radius: 8px; background: #fff; font-size: 16px; }
+  input[type=text], input[type=password], input[type=search], textarea { width: 100%; padding: 12px 14px; border: 1px solid #e0e0e0; border-radius: 12px; background: #fafafa; font-size: 16px; }
+  input:focus, textarea:focus { background: #fff; }
   input:focus, textarea:focus { outline: 2px solid #111; outline-offset: -1px; }
   .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #333; text-transform: none; letter-spacing: 0; }
   .error { color: #b00020; font-size: 14px; margin-top: 10px; }
@@ -103,9 +104,9 @@
   .ed-top h2 { flex: 1; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .iconbtn { border: 1px solid #ddd; background: #fff; border-radius: 10px; min-width: 44px; height: 44px; font-size: 18px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0 12px; color: #111; text-decoration: none; }
   .iconbtn.danger { color: #b00020; border-color: #f0c4cb; }
-  .block { background: #fff; border: 1px solid #e8e8e8; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+  .block { background: #fff; border: 1px solid #eee; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.04); }
   .block h3 { margin: 0 0 12px; font-size: 12px; color: #666; }
-  .bigbtn { width: 100%; border: 0; border-radius: 12px; background: #111; color: #fff; font-size: 17px; font-weight: 600; padding: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .bigbtn { width: 100%; border: 0; border-radius: 14px; background: #111; color: #fff; font-size: 17px; font-weight: 600; padding: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
   .bigbtn.ghost { background: #f1f1f1; color: #111; }
   .bigbtn:disabled { opacity: .5; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -160,6 +161,11 @@
     .block { padding: 14px; }
   }
   @media (min-width: 601px) { .fab { display: none; } }
+
+  /* ----- Mode intégré au catalogue ----- */
+  body.embed header, body.embed .installhint, body.embed #login, body.embed #listView { display: none !important; }
+  body.embed main { padding-top: 12px; }
+  .embedwait { text-align: center; color: #888; padding: 30vh 20px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -174,6 +180,7 @@
 </header>
 
 <main>
+  <div class="embedwait hidden" id="embedWait">Chargement…</div>
   <!-- Connexion -->
   <form class="card hidden" id="login">
     <h2>Connexion</h2>
@@ -329,7 +336,13 @@
   const THUMB_MAX = 700, THUMB_QUALITY = 0.82;
   const $ = (id) => document.getElementById(id);
 
-  let password = sessionStorage.getItem('cda_pwd') || localStorage.getItem('cda_pwd') || '';
+  // Mode intégré : le formulaire s'ouvre par-dessus le catalogue public, qui transmet la connexion
+  const EMBED = new URLSearchParams(location.search).has('embed');
+  const ADMIN_ORIGINS = /*__ADMIN_ORIGINS__*/[];
+  let parentOrigin = null;
+  let changed = false;
+  if (EMBED) document.body.classList.add('embed');
+  let password = EMBED ? '' : (sessionStorage.getItem('cda_pwd') || localStorage.getItem('cda_pwd') || '');
   let articles = [];
   let current = null;       // article en cours d'édition (null = nouveau)
   let dirty = false;
@@ -596,11 +609,19 @@
       throw new Error('Session expirée, reconnecte-toi');
     }
     if (!res.ok) throw new Error((data && data.error) || ('Erreur ' + res.status));
+    if ((fetchOpts.method || 'GET') !== 'GET') changed = true;
     return data;
+  }
+
+  // Retour : vers la liste (admin seule) ou vers le catalogue (mode intégré)
+  function goList() {
+    if (EMBED) { parent.postMessage({ type: 'cda-close', changed }, parentOrigin); return; }
+    show('listView');
   }
 
   function show(view) {
     for (const id of ['login', 'listView', 'editView', 'refsView']) $(id).classList.toggle('hidden', id !== view);
+    $('embedWait').classList.add('hidden');
     $('logoutBtn').classList.toggle('hidden', view === 'login');
     window.scrollTo(0, 0);
   }
@@ -622,6 +643,7 @@
   });
 
   function logout() {
+    if (EMBED) { parent.postMessage({ type: 'cda-logout' }, parentOrigin); return; }
     password = '';
     sessionStorage.removeItem('cda_pwd');
     localStorage.removeItem('cda_pwd');
@@ -888,11 +910,11 @@
     renderList();
     return true;
   }
-  $('backBtn').addEventListener('click', async () => { if (await leaveEditor()) show('listView'); });
+  $('backBtn').addEventListener('click', async () => { if (await leaveEditor()) goList(); });
   $('doneBtn').addEventListener('click', async () => {
     if (!(await leaveEditor())) return;
-    if (current) toast('Pièce enregistrée');
-    show('listView');
+    if (current && !EMBED) toast('Pièce enregistrée');
+    goList();
   });
   $('nextBtn').addEventListener('click', async () => {
     // Si tout est déjà enregistré : l'appareil photo s'ouvre tout de suite pour la pièce suivante
@@ -908,7 +930,7 @@
       articles = articles.filter((a) => a.id !== current.id);
       toast('Article supprimé');
       renderList();
-      show('listView');
+      goList();
     } catch (err) { toast(err.message, true); }
   });
 
@@ -1026,7 +1048,7 @@
   let refsKind = 'gamme';
   let refsDraft = [];
   $('refsBtn').addEventListener('click', () => { openRefs('gamme'); show('refsView'); });
-  $('refsBackBtn').addEventListener('click', () => { fillSuggestions(); show('listView'); });
+  $('refsBackBtn').addEventListener('click', () => { fillSuggestions(); goList(); });
   document.querySelectorAll('.refs-tabs [data-kind]').forEach((b) => b.addEventListener('click', () => openRefs(b.dataset.kind)));
   function openRefs(kind) {
     refsKind = kind;
@@ -1278,7 +1300,34 @@
   })();
 
   // ---------- Démarrage ----------
-  if (password) {
+  if (EMBED) {
+    show('none');
+    $('embedWait').classList.remove('hidden');
+    // Le catalogue envoie le mot de passe et ce qu'il faut ouvrir (nouvelle pièce, pièce n°…, tables)
+    window.addEventListener('message', async (e) => {
+      if (!ADMIN_ORIGINS.includes(e.origin) || !e.data || e.data.type !== 'cda-auth') return;
+      parentOrigin = e.origin;
+      password = String(e.data.password || '');
+      try {
+        const [data, r, u] = await Promise.all([api('/api/admin/articles'), api('/api/admin/refs'), api('/api/admin/ocr-usage').catch(() => null)]);
+        articles = data.articles;
+        setRefs(r);
+        fillSuggestions();
+        ocrUsageText = u && u.google_enabled ? `Lectures Google ce mois : ${u.google}/${u.google_limit} gratuites` : '';
+        const open = e.data.open;
+        if (open === 'refs') { openRefs('gamme'); show('refsView'); }
+        else if (open === 'new' || !open) openEditor(null);
+        else {
+          const a = articles.find((x) => String(x.id) === String(open));
+          if (a) openEditor(a); else { toast('Pièce introuvable', true); openEditor(null); }
+        }
+        parent.postMessage({ type: 'cda-ready' }, parentOrigin);
+      } catch (err) {
+        $('embedWait').textContent = 'Erreur : ' + err.message;
+        parent.postMessage({ type: 'cda-error', message: err.message }, parentOrigin);
+      }
+    });
+  } else if (password) {
     api('/api/admin/check').then(loadList).catch(() => show('login'));
   } else {
     show('login');

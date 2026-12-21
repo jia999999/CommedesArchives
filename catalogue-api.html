@@ -37,7 +37,51 @@
         }
         .admin-fab:hover, .admin-fab:active { opacity: 1; }
         .admin-fab svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-        .admin-edit { display: inline-block; margin-top: 18px; font-size: 13px; color: #888; text-decoration: underline; }
+        /* ----- Mode admin (après connexion) : mêmes pages, droits en plus ----- */
+        .admin-only { display: none !important; }
+        body.is-admin .admin-only { display: inline-flex !important; }
+        body.is-admin #adminLink { display: none; }
+        body.is-admin { padding-bottom: 90px; }
+        .product-card { position: relative; }
+        .card-edit {
+            position: absolute; top: 10px; right: 10px; z-index: 2;
+            width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+            background: rgba(255,255,255,.92); color: #111; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+            align-items: center; justify-content: center;
+        }
+        .card-edit svg, .admin-bar svg, .modal-edit svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .modal-edit {
+            margin-top: 22px; align-items: center; gap: 8px; border: 1px solid #111; background: #111; color: #fff;
+            border-radius: 999px; padding: 12px 20px; font-size: 15px; cursor: pointer;
+        }
+        .admin-bar {
+            position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 900;
+            gap: 4px; background: #111; border-radius: 999px; padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+            max-width: calc(100vw - 24px);
+        }
+        .admin-bar button {
+            display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: #fff;
+            font-size: 15px; padding: 11px 15px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+        }
+        .admin-bar button.primary { background: #fff; color: #111; font-weight: 600; }
+        .sheet-bg { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 20px; }
+        .sheet-bg.open { display: flex; }
+        .sheet { background: #fff; border-radius: 20px; padding: 24px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+        .sheet h2 { font-size: 18px; margin-bottom: 16px; }
+        .sheet input[type=password] { width: 100%; padding: 13px 16px; border: 1px solid #e0e0e0; border-radius: 12px; background: #fafafa; font-size: 16px; }
+        .sheet label.check { display: flex; align-items: center; gap: 8px; margin: 14px 0; font-size: 15px; color: #333; }
+        .sheet .row { display: flex; gap: 10px; }
+        .sheet .row button { flex: 1; padding: 13px; border-radius: 999px; font-size: 15px; cursor: pointer; border: 1px solid #111; }
+        .sheet .row .ok { background: #111; color: #fff; }
+        .sheet .row .cancel { background: #fff; color: #111; }
+        .sheet .err { color: #b00020; font-size: 14px; margin-top: 10px; display: none; }
+        #editorOverlay {
+            position: fixed; inset: 0; z-index: 2500; background: #fafafa; display: none;
+            padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+        }
+        #editorOverlay.open { display: block; }
+        #editorOverlay iframe { width: 100%; height: 100%; border: 0; display: block; background: #fafafa; }
+        .no-photo { width: 100%; aspect-ratio: 4/5; background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 13px; }
         .header {
             background: white;
             border-bottom: 1px solid #e0e0e0;
@@ -662,6 +706,26 @@
         </div>
     </div>
 
+    <!-- Administration (visible seulement après connexion) -->
+    <div class="admin-bar admin-only" id="adminBar">
+        <button type="button" class="primary" onclick="openEditor('new')"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Nouvelle pièce</button>
+        <button type="button" onclick="openEditor('refs')">Tables</button>
+        <button type="button" onclick="adminLogout()" title="Se déconnecter">Déconnexion</button>
+    </div>
+    <div class="sheet-bg" id="loginSheet">
+        <form class="sheet" id="loginForm">
+            <h2>Connexion administrateur</h2>
+            <input type="password" id="adminPwdInput" placeholder="Mot de passe" autocomplete="current-password" required>
+            <label class="check"><input type="checkbox" id="adminRemember" checked> Rester connecté sur cet appareil</label>
+            <div class="row">
+                <button type="button" class="cancel" onclick="closeLogin()">Annuler</button>
+                <button type="submit" class="ok">Se connecter</button>
+            </div>
+            <div class="err" id="loginErr"></div>
+        </form>
+    </div>
+    <div id="editorOverlay"></div>
+
     <a class="admin-fab" id="adminLink" href="#" title="Administration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Admin</a>
 
     <div class="container">
@@ -696,9 +760,78 @@
         let products = [];
         let filteredProducts = [];
 
-        // Accès à l'administration (protégée par mot de passe)
+        // ---------- Administration : mêmes pages, droits en plus après connexion ----------
         const ADMIN_URL = `${API_URL}/admin`;
-        document.getElementById('adminLink').href = ADMIN_URL;
+        const API_ORIGIN = new URL(API_URL).origin;
+        const NO_PHOTO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="100%" height="100%" fill="#f0f0f0"/><text x="50%" y="50%" font-family="-apple-system,sans-serif" font-size="22" fill="#aaa" text-anchor="middle">Sans photo</text></svg>');
+        let adminPwd = '';
+        try { adminPwd = sessionStorage.getItem('cda_site_pwd') || localStorage.getItem('cda_site_pwd') || ''; } catch (e) { /* navigation privée */ }
+
+        async function checkAdmin(pwd) {
+            const r = await fetch(`${API_URL}/api/admin/check`, { headers: { Authorization: 'Bearer ' + encodeURIComponent(pwd) } });
+            if (r.status === 401) throw new Error('Mot de passe incorrect');
+            if (!r.ok) throw new Error('Connexion impossible (' + r.status + ')');
+        }
+        function setAdmin(on) { document.body.classList.toggle('is-admin', on); }
+        function openLogin() {
+            document.getElementById('loginErr').style.display = 'none';
+            document.getElementById('loginSheet').classList.add('open');
+            setTimeout(() => document.getElementById('adminPwdInput').focus(), 50);
+        }
+        function closeLogin() { document.getElementById('loginSheet').classList.remove('open'); }
+        function adminLogout() {
+            adminPwd = '';
+            try { sessionStorage.removeItem('cda_site_pwd'); localStorage.removeItem('cda_site_pwd'); } catch (e) { /* rien */ }
+            setAdmin(false);
+        }
+        document.getElementById('adminLink').addEventListener('click', (e) => { e.preventDefault(); openLogin(); });
+        document.getElementById('loginSheet').addEventListener('click', (e) => { if (e.target.id === 'loginSheet') closeLogin(); });
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pwd = document.getElementById('adminPwdInput').value;
+            const err = document.getElementById('loginErr');
+            try {
+                await checkAdmin(pwd);
+                adminPwd = pwd;
+                try { (document.getElementById('adminRemember').checked ? localStorage : sessionStorage).setItem('cda_site_pwd', pwd); } catch (e2) { /* rien */ }
+                document.getElementById('adminPwdInput').value = '';
+                closeLogin();
+                setAdmin(true);
+            } catch (ex) {
+                err.textContent = ex.message;
+                err.style.display = 'block';
+            }
+        });
+        if (adminPwd) checkAdmin(adminPwd).then(() => setAdmin(true)).catch(() => adminLogout());
+
+        // Formulaire d'ajout / modification : s'ouvre par-dessus le catalogue
+        function openEditor(what) {
+            if (!adminPwd) { openLogin(); return; }
+            closeModal();
+            const overlay = document.getElementById('editorOverlay');
+            overlay.innerHTML = '';
+            const frame = document.createElement('iframe');
+            frame.title = 'Modifier';
+            frame.src = `${ADMIN_URL}?embed=1`;
+            frame.addEventListener('load', () => {
+                frame.contentWindow.postMessage({ type: 'cda-auth', password: adminPwd, open: what }, API_ORIGIN);
+            });
+            overlay.appendChild(frame);
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeEditor() {
+            const overlay = document.getElementById('editorOverlay');
+            overlay.classList.remove('open');
+            overlay.innerHTML = '';
+            document.body.style.overflow = '';
+        }
+        window.addEventListener('message', (e) => {
+            if (e.origin !== API_ORIGIN || !e.data) return;
+            if (e.data.type === 'cda-close') { closeEditor(); if (e.data.changed) loadData(true); }
+            else if (e.data.type === 'cda-logout') { closeEditor(); adminLogout(); openLogin(); }
+            else if (e.data.type === 'cda-error') { closeEditor(); alert('Administration indisponible : ' + e.data.message); }
+        });
 
         // Échappe le texte avant de l'insérer dans la page
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -736,9 +869,10 @@
         let currentMainImage = null;
 
 
-        async function loadData() {
+        async function loadData(fresh) {
             try {
-                const response = await fetch(`${API_URL}/api/articles`);
+                // Après une modification : on contourne le cache pour voir tout de suite le résultat
+                const response = await fetch(`${API_URL}/api/articles${fresh ? '?t=' + Date.now() : ''}`);
 
                 if (!response.ok) {
                     throw new Error(`Erreur ${response.status}`);
@@ -750,10 +884,10 @@
 
                 if (rows.length > 0) {
                     products = rows;
-                    
-                    filteredProducts = [...products];
-                    displayProducts();
+                    const keep = ['gammeFilter', 'saisonFilter', 'typeFilter'].map((id) => document.getElementById(id).value);
                     populateFilters();
+                    ['gammeFilter', 'saisonFilter', 'typeFilter'].forEach((id, i) => { document.getElementById(id).value = keep[i]; });
+                    if (fresh) filterProducts(); else { filteredProducts = [...products]; displayProducts(); }
                     document.getElementById('loading').style.display = 'none';
                 } else {
                     document.getElementById('loading').style.display = 'none';
@@ -781,15 +915,17 @@
             noProducts.style.display = 'none';
             grid.innerHTML = filteredProducts.map(product => {
                 const productId = product.id || product._RowNumber || product.code || Math.random().toString(36);
-                const imageUrl = product.thumb_1 || product.pic_1 || 'https://via.placeholder.com/250x300/f5f5f5/666?text=No+Image';
+                const imageUrl = product.thumb_1 || product.pic_1 || NO_PHOTO;
                 const name = product.name || product.Name || 'Produit sans nom';
                 
                 return `
                     <div class="product-card" onclick="showProduct('${esc(productId)}')">
+                        <button type="button" class="card-edit admin-only" aria-label="Modifier" title="Modifier"
+                                onclick="event.stopPropagation(); openEditor('${esc(productId)}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                         <img class="product-image" 
                              src="${esc(imageUrl)}" 
                              alt="${esc(name)}"
-                             onerror="this.src='https://via.placeholder.com/250x300/f5f5f5/666?text=Image+indisponible'"
+                             onerror="this.onerror=null; this.src=NO_PHOTO"
                              loading="lazy">
                         <div class="product-info">
                             <div class="product-code">${esc(product.code || product.Code || 'N/A')}</div>
@@ -839,7 +975,7 @@
             const gallery = document.getElementById('modalGallery');
             const info = document.getElementById('modalInfo');
 
-            currentMainImage = product.pic_1 || product.Pic_1 || 'https://via.placeholder.com/1000x500/f5f5f5/666?text=No+Image';
+            currentMainImage = product.pic_1 || product.Pic_1 || NO_PHOTO;
             mainImage.src = currentMainImage;
             mainImage.style.opacity = '1';
 
@@ -886,7 +1022,7 @@
                     ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${esc(getAd(product))}</span></div>` : ''}
                     ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${esc(getOcr(product))}</span></div>` : ''}
                 </div>
-                ${product.id ? `<a class="admin-edit" href="${ADMIN_URL}#article=${encodeURIComponent(product.id)}">Modifier cette pièce (admin)</a>` : ''}
+                ${product.id ? `<button type="button" class="modal-edit admin-only" onclick="openEditor('${esc(product.id)}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Modifier cette pièce</button>` : ''}
             `;
 
             modal.classList.add('active');
@@ -993,7 +1129,7 @@
         document.getElementById('typeFilter').addEventListener('change', filterProducts);
 
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeModal();
+            if (e.key === 'Escape') { closeModal(); closeLogin(); }
         });
 
         document.getElementById('productModal').addEventListener('click', (e) => {

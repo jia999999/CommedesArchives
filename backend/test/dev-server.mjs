@@ -12,7 +12,9 @@ import worker from '../src/index.js';
 import { makeEnv } from './mocks.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
+const SITE_PORT = Number(process.env.SITE_PORT || 8788);
 const env = makeEnv({
+  ADMIN_ORIGINS: `http://localhost:${SITE_PORT}`,
   // Test uniquement : fausse IA qui lit l'image avec tesseract
   AI: {
     async run(model, input) {
@@ -69,3 +71,15 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => console.log(`Serveur local : http://localhost:${PORT}/admin  (mot de passe : ${env.ADMIN_PASSWORD})`));
+
+// Site public sur une autre adresse (comme GitHub Pages en ligne) : http://localhost:8788/catalogue-api.html
+http.createServer(async (req, res) => {
+  const name = new URL(req.url, 'http://x').pathname.slice(1) || 'index.html';
+  if (!/^[\w.-]+\.(html|png|webmanifest)$/.test(name)) { res.writeHead(404); return res.end(); }
+  try {
+    let data = await readFile(new URL(name, SITE_DIR));
+    if (name.endsWith('.html')) data = data.toString('utf8').replace(/const API_URL = '[^']*';/, `const API_URL = 'http://localhost:${PORT}';`);
+    res.writeHead(200, { 'Content-Type': name.endsWith('.html') ? 'text/html; charset=utf-8' : name.endsWith('.png') ? 'image/png' : 'application/manifest+json' });
+    res.end(data);
+  } catch { res.writeHead(404); res.end(); }
+}).listen(SITE_PORT, () => console.log(`Site : http://localhost:${SITE_PORT}/catalogue-api.html`));

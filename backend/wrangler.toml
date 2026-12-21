@@ -38,6 +38,8 @@ bucket_name = "cdgimage"
 [vars]
 # Site autorisé à lire l'API ("*" = tous). Exemple : "https://jia999999.github.io"
 ALLOWED_ORIGIN = "*"
+# Sites autorisés à utiliser l'admin (connexion depuis le catalogue), séparés par des virgules
+ADMIN_ORIGINS = "https://jia999999.github.io"
 # Optionnel : adresse publique du bucket R2 (domaine personnalisé), pour que les images
 # ne passent plus par le Worker. Laisser vide pour commencer.
 PUBLIC_PHOTOS_URL = ""

@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 7);
+  assert.equal(h.version, 8);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
@@ -423,4 +423,28 @@ test('application installable : manifeste et icônes de l\'admin', async () => {
   const html = await (await call(env, 'GET', '/admin', { auth: false })).text();
   assert.match(html, /rel="apple-touch-icon" href="\/admin\/icon-180.png"/);
   assert.match(html, /rel="manifest"/);
+});
+
+test('le catalogue (site autorisé) peut utiliser l\'admin, les autres sites non', async () => {
+  const env = makeEnv({ ADMIN_ORIGINS: 'https://jia999999.github.io, http://localhost:8787' });
+  const ok = 'https://jia999999.github.io';
+  let r = await call(env, 'OPTIONS', '/api/admin/articles', { auth: false, headers: { Origin: ok, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'authorization' } });
+  assert.equal(r.status, 204);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), ok);
+  assert.match(r.headers.get('Access-Control-Allow-Headers'), /Authorization/);
+  r = await call(env, 'OPTIONS', '/api/admin/articles', { auth: false, headers: { Origin: 'https://pirate.example' } });
+  assert.equal(r.status, 403);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), null);
+  r = await call(env, 'GET', '/api/admin/check', { headers: { Origin: ok } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), ok);
+  r = await call(env, 'GET', '/api/admin/check', { auth: 'faux', headers: { Origin: ok } });
+  assert.equal(r.status, 401);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), ok, 'erreur lisible par le catalogue');
+  r = await call(env, 'GET', '/api/admin/check', { headers: { Origin: 'https://pirate.example' } });
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), null);
+  // page admin : intégrable seulement par le catalogue
+  r = await call(env, 'GET', '/admin', { auth: false });
+  assert.match(r.headers.get('Content-Security-Policy'), /frame-ancestors 'self' https:\/\/jia999999\.github\.io http:\/\/localhost:8787/);
+  assert.equal(r.headers.get('X-Frame-Options'), null);
 });

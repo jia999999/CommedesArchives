@@ -48,7 +48,7 @@ export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 7;
+const API_VERSION = 8;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 
@@ -161,15 +161,44 @@ class HttpError extends Error {
 
 export default {
   async fetch(request, env, ctx) {
-    try {
-      return await route(request, env, ctx);
-    } catch (err) {
-      if (err instanceof HttpError) return json({ error: err.message }, err.status);
-      console.error(err);
-      return json({ error: 'Erreur interne du serveur' }, 500);
+    const url = new URL(request.url);
+    const isAdminApi = url.pathname.startsWith('/api/admin');
+    // Le catalogue (autre adresse) peut utiliser l'admin : autorisation CORS pour les sites listés
+    if (isAdminApi && request.method === 'OPTIONS') {
+      const h = adminCors(request, env);
+      return new Response(null, { status: h ? 204 : 403, headers: h || {} });
     }
+    let res;
+    try {
+      res = await route(request, env, ctx);
+    } catch (err) {
+      if (err instanceof HttpError) res = json({ error: err.message }, err.status);
+      else { console.error(err); res = json({ error: 'Erreur interne du serveur' }, 500); }
+    }
+    const h = isAdminApi && adminCors(request, env);
+    if (h) {
+      res = new Response(res.body, res);
+      for (const [k, v] of Object.entries(h)) res.headers.set(k, v);
+    }
+    return res;
   },
 };
+
+export function adminOrigins(env) {
+  return String(env.ADMIN_ORIGINS || '').split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean);
+}
+
+function adminCors(request, env) {
+  const origin = request.headers.get('Origin');
+  if (!origin || !adminOrigins(env).includes(origin)) return null;
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
 
 // Crée les tables au premier lancement (aucune commande à taper à la main)
 const schemaReady = new WeakMap(); // une vérification par base de données
@@ -219,11 +248,13 @@ async function route(request, env) {
     return new Response(ADMIN_ICONS[path], { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' } });
   }
   if (method === 'GET' && path === '/admin') {
-    return new Response(ADMIN_HTML, {
+    // Intégrable uniquement dans le catalogue (sites listés dans ADMIN_ORIGINS)
+    const origins = adminOrigins(env);
+    return new Response(ADMIN_HTML.replace('/*__ADMIN_ORIGINS__*/[]', JSON.stringify(origins)), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
-        'X-Frame-Options': 'DENY',
+        'Content-Security-Policy': `frame-ancestors 'self' ${origins.join(' ')}`.trim(),
         'Referrer-Policy': 'same-origin',
       },
     });
