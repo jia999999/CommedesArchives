@@ -1,2 +1,2 @@
-test
-# Mettre "import" sur la première ligne pour lancer l'import réel.
+import
+# "test" sur la première ligne = simulation ; "import" = import réel (relançable sans doublon).
