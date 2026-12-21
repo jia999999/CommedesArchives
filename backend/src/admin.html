@@ -108,6 +108,10 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .chip { border: 1px solid #ddd; background: #fff; border-radius: 999px; padding: 8px 13px; font-size: 15px; cursor: pointer; }
   .chip.on { background: #111; color: #fff; border-color: #111; }
+  .chip.color { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px 7px 8px; }
+  .cdot { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); flex: none; vertical-align: -3px; }
+  .chip.on .cdot { border-color: rgba(255,255,255,.7); }
+  .item .code .cdot { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }
   .seg { display: inline-flex; border: 1px solid #ddd; border-radius: 10px; overflow: hidden; }
   .seg button { border: 0; background: #fff; padding: 11px 18px; font-size: 15px; cursor: pointer; }
   .seg button + button { border-left: 1px solid #ddd; }
@@ -221,11 +225,11 @@
 
         <label>Couleur</label>
         <div class="chips" id="chips_color"></div>
-        <input type="text" id="f_color" name="color" list="dl_color" placeholder="Autre couleur…" style="margin-bottom:14px">
+        <input type="hidden" id="f_color" name="color">
+        <input type="text" id="f_color_other" list="dl_color" placeholder="Autre couleur (texte libre)…" style="margin-bottom:14px">
 
-        <label>Matériau</label>
-        <div class="chips" id="chips_material"></div>
-        <input type="text" id="f_material" name="material" list="dl_material" placeholder="Autre matériau…" style="margin-bottom:14px">
+        <label for="f_material">Composition</label>
+        <input type="text" id="f_material" name="material" list="dl_material" placeholder="ex. Laine 90 %, Nylon 10 % (lue sur l'étiquette)" style="margin-bottom:14px">
 
         <label>Collaboration</label>
         <div class="chips" id="chips_collab"></div>
@@ -314,6 +318,7 @@
   let parser = null;
   let tagBusy = false;
   let ocrUsageText = '';
+  let lastAutoCompo = '';
 
 // LABEL-PARSER-START
   // Lecture du code étiquette Comme des Garçons dans un texte OCR.
@@ -394,10 +399,145 @@
 
     return { parse, derive, findCode, findAd, adChoices };
   }
+    // Composition (matières) lue sur l'étiquette : japonais ou anglais → français
+  function parseComposition(text) {
+    const FIBERS = [
+      [/毛(?![羽玉])|ウール|\bWOOL\b/i, 'Laine'],
+      [/綿|コットン|\bCOTTON\b|(?:糖|總|樓|棉)(?=[\s/:：]*\d)/i, 'Coton'],
+      [/麻|リネン|\bLINEN\b/i, 'Lin'],
+      [/絹|シルク|\bSILK\b/i, 'Soie'],
+      [/ポリエステル|\bPOLYESTER\b/i, 'Polyester'],
+      [/ナイロン|\bNYLON\b|\bPOLYAMIDE\b/i, 'Nylon'],
+      [/アクリル|\bACRYLIC\b/i, 'Acrylique'],
+      [/レーヨン|\bRAYON\b|\bVISCOSE\b/i, 'Rayonne'],
+      [/キュプラ|\bCUPRO\b/i, 'Cupro'],
+      [/ポリウレタン|\bPOLYURETHANE\b|\bELASTANE\b|\bSPANDEX\b/i, 'Polyuréthane'],
+      [/アセテート|\bACETATE\b/i, 'Acétate'],
+      [/カシミ[ヤア]|\bCASHMERE\b/i, 'Cachemire'],
+      [/モヘ[ヤア]|\bMOHAIR\b/i, 'Mohair'],
+      [/アンゴラ|\bANGORA\b/i, 'Angora'],
+      [/アルパカ|\bALPACA\b/i, 'Alpaga'],
+      [/キャメル|\bCAMEL\b/i, 'Chameau'],
+      [/(?:精製)?セルロース|\bLYOCELL\b/i, 'Lyocell'],
+      [/ウレタンフォーム/, 'Mousse polyuréthane'],
+      [/ポリエチレン|\bPOLYETHYLENE\b/i, 'Polyéthylène'],
+      [/指定外繊維/, 'Fibre non spécifiée'],
+      [/ダウン|\bDOWN\b/i, 'Duvet'],
+      [/フェザー|\bFEATHER\b/i, 'Plume'],
+      [/その他|\bOTHERS?\b/i, 'Autres'],
+    ];
+    const SECTIONS = [
+      [/表地|\bSHELL\b|\bOUTER\b/i, 'Extérieur'], [/裏地|\bLINING\b/i, 'Doublure'],
+      [/別布|\bATTACHED FABRIC\b/i, 'Tissu secondaire'], [/本体|\bMAIN\b|\bBODY\b/i, ''],
+      [/中わた|\bFILLING\b|\bPADDING\b/i, 'Garnissage'], [/リブ部分/, 'Côtes'], [/フード/, 'Capuche'],
+      [/パッチワーク部分/, 'Empiècements'], [/メッシュ部分/, 'Filet'], [/フェイクファー部分/, 'Fausse fourrure'],
+      [/ベルト部分/, 'Ceinture'], [/フリンジ部分/, 'Franges'], [/衿|襟/, 'Col'],
+    ];
+    const LEATHER = [[/牛革|牛罩|牛使用/, 'Cuir de vache'], [/羊革/, "Cuir d'agneau"], [/合成皮革/, 'Simili cuir']];
+    // Repère tous les éléments dans l'ordre du texte
+    const tokens = [];
+    const src = String(text || '');
+    const scan = (re, make) => {
+      const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+      let m;
+      while ((m = g.exec(src))) { tokens.push({ at: m.index, end: m.index + m[0].length, ...make(m) }); if (!m[0].length) g.lastIndex++; }
+    };
+    for (const [re, name] of FIBERS) scan(re, () => ({ kind: 'fiber', name }));
+    for (const [re, name] of SECTIONS) scan(re, () => ({ kind: 'section', name }));
+    scan(/(\d{1,3})\s*[%％]/, (m) => ({ kind: 'pct', v: Number(m[1]) }));
+    tokens.sort((a, b) => a.at - b.at || b.end - a.end);
+    // Supprime les éléments imbriqués (ex. « ウレタン » dans « ウレタンフォーム »)
+    const clean = [];
+    for (const t of tokens) if (!clean.some((c) => t.at >= c.at && t.end <= c.end)) clean.push(t);
+
+    const groups = [];
+    let group = { name: '', parts: [] };
+    const push = () => { if (group.parts.length) groups.push(group); };
+    let fiber = null, pct = null;
+    const gap = (a, b) => /[^\s/:：・、,.*]/.test(src.slice(a.end, b.at).replace(/\d{3,}/g, '')) ? src.slice(a.end, b.at).length : 0;
+    const sum = () => group.parts.reduce((a, p) => a + p[1], 0);
+    const add = (name, v) => {
+      // Une partie déjà complète (100 %) ou une matière répétée : c'est une autre partie du vêtement
+      if (sum() >= 100 || sum() + v > 102 || group.parts.some((p) => p[0] === name)) { push(); group = { name: '', parts: [] }; }
+      group.parts.push([name, v]);
+    };
+    // Ordre de l'étiquette : « 毛 100% » (matière puis %) ou « 100% COTTON » (% puis matière)
+    const sameLine = (a, b) => { const g = src.slice(a.end, b.at); return !/\n/.test(g) && g.trim().length < 3; };
+    let fp = 0, pf = 0;
+    for (let i = 0; i + 1 < clean.length; i++) {
+      const a = clean[i], b = clean[i + 1];
+      if (a.kind === 'fiber' && b.kind === 'pct' && sameLine(a, b)) fp++;
+      if (a.kind === 'pct' && b.kind === 'fiber' && sameLine(a, b)) pf++;
+    }
+    const pctFirst = pf > fp;
+    const ok = (p) => p && p.kind === 'pct' && p.v > 0 && p.v <= 100;
+    for (let i = 0; i < clean.length; i++) {
+      const t = clean[i];
+      const next = clean[i + 1];
+      if (t.kind === 'section') {
+        if (group.parts.length) { push(); group = { name: t.name, parts: [] }; } else group.name = t.name || group.name;
+        fiber = pct = null;
+      } else if (t.kind === 'fiber') {
+        if (!pctFirst && ok(next) && gap(t, next) < 40) { add(t.name, next.v); i++; pct = fiber = null; }
+        else if (pct && gap(pct, t) < 25) { add(t.name, pct.v); pct = fiber = null; }
+        else fiber = t;
+      } else if (ok(t)) {
+        if (pctFirst && next && next.kind === 'fiber' && gap(t, next) < 40) { add(next.name, t.v); i++; pct = fiber = null; }
+        else if (fiber && gap(fiber, t) < 40) { add(fiber.name, t.v); fiber = null; }
+        else pct = t;
+      }
+    }
+    push();
+    // Fusionne les doublons et met en forme
+    const seenGroups = new Set();
+    const out = [];
+    for (const g of groups) {
+      // Les étiquettes répètent souvent la composition dans une autre langue : on ignore les répétitions
+      const keys = g.parts.map(([n, v]) => n + v);
+      if (keys.every((k) => seenGroups.has(k))) continue;
+      keys.forEach((k) => seenGroups.add(k));
+      const parts = g.parts;
+      const txt = parts.map(([n, v]) => `${n} ${v} %`).join(', ');
+      out.push(g.name && out.length ? `${g.name} : ${txt}` : (g.name && g.name !== 'Extérieur' ? `${g.name} : ${txt}` : txt));
+    }
+    for (const [re, name] of LEATHER) if (re.test(src) && !out.join(' ').includes(name)) out.push(name);
+    return out.join(' · ');
+  }
   // LABEL-PARSER-END
 
   // ---------- Utilitaires ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // Palette de couleurs : valeur enregistrée (anglais, comme les fiches existantes) → nom affiché + pastille
+  const COLORS = [
+    ['Black', 'Noir', '#111111'], ['White', 'Blanc', '#ffffff'], ['Ecru', 'Écru', '#efe7d6'], ['Grey', 'Gris', '#9a9a9a'],
+    ['Charcoal', 'Anthracite', '#3a3a3a'], ['Beige', 'Beige', '#d8c4a3'], ['Camel', 'Camel', '#c19a6b'], ['Brown', 'Marron', '#6b4423'],
+    ['Navy', 'Bleu marine', '#1d2a4d'], ['Blue', 'Bleu', '#2f62d6'], ['Light blue', 'Bleu clair', '#9ec5ea'], ['Green', 'Vert', '#2e7d32'],
+    ['Khaki', 'Kaki', '#6f6b3e'], ['Red', 'Rouge', '#c62828'], ['Burgundy', 'Bordeaux', '#6d1a2a'], ['Pink', 'Rose', '#ec8fb0'],
+    ['Orange', 'Orange', '#ef6c00'], ['Yellow', 'Jaune', '#f4c20d'], ['Purple', 'Violet', '#6a3d9a'],
+    ['Silver', 'Argent', 'linear-gradient(135deg,#f2f2f2,#9a9a9a)'], ['Gold', 'Or', 'linear-gradient(135deg,#f6e27a,#b8860b)'],
+    ['Multicolor', 'Multicolore', 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'],
+    ['Pattern', 'Motif', 'repeating-linear-gradient(45deg,#111 0 3px,#fff 3px 6px)'],
+  ];
+  const COLOR_ALIASES = {
+    noir: 'Black', blanc: 'White', 'écru': 'Ecru', ecru: 'Ecru', ivoire: 'Ecru', ivory: 'Ecru', 'off white': 'Ecru', 'off-white': 'Ecru',
+    gris: 'Grey', gray: 'Grey', anthracite: 'Charcoal', marron: 'Brown', 'bleu marine': 'Navy', marine: 'Navy', bleu: 'Blue',
+    'bleu clair': 'Light blue', vert: 'Green', kaki: 'Khaki', khaki: 'Khaki', rouge: 'Red', bordeaux: 'Burgundy', wine: 'Burgundy',
+    rose: 'Pink', jaune: 'Yellow', violet: 'Purple', argent: 'Silver', or: 'Gold', multicolore: 'Multicolor', multi: 'Multicolor',
+    motif: 'Pattern', check: 'Pattern', stripe: 'Pattern', stripes: 'Pattern',
+  };
+  function colorInfo(value) {
+    const v = String(value || '').trim();
+    if (!v) return null;
+    const low = v.toLowerCase();
+    const key = COLOR_ALIASES[low] || (COLORS.find((c) => c[0].toLowerCase() === low) || [])[0];
+    const c = key && COLORS.find((x) => x[0] === key);
+    return c ? { key: c[0], label: c[1], css: c[2] } : { key: v, label: v, css: null };
+  }
+  function colorDot(value) {
+    const c = colorInfo(value);
+    return c && c.css ? `<span class="cdot" style="background:${c.css}"></span>` : '';
+  }
 
   function toast(msg, isErr = false) {
     const t = document.createElement('div');
@@ -500,7 +640,7 @@
       <div class="item" data-id="${a.id}">
         <div class="ph">${a.thumb_1 ? `<img src="${esc(a.thumb_1)}" alt="" loading="lazy">` : 'Pas de photo'}</div>
         <div class="meta">
-          <div class="code">${esc(a.code || '—')}${a.front === 'Y' ? '<span class="badge">ACCUEIL</span>' : ''}</div>
+          <div class="code">${colorDot(a.color)}${esc(a.code || '—')}${a.front === 'Y' ? '<span class="badge">ACCUEIL</span>' : ''}</div>
           <div class="name">${esc(a.name || 'Sans nom')}</div>
         </div>
       </div>`).join('');
@@ -517,12 +657,14 @@
   // ---------- Formulaire ----------
   function openEditor(article) {
     clearTimeout(autoTimer);
+    lastAutoCompo = '';
     current = article;
     dirty = false;
     $('editTitle').textContent = article ? (article.name || article.code || 'Pièce #' + article.id) : 'Nouvelle pièce';
     $('deleteBtn').classList.toggle('hidden', !article);
     for (const f of FIELDS) $('f_' + f).value = article ? (article[f] || '') : '';
     $('f_front').checked = article ? article.front === 'Y' : false;
+    syncColorOther();
     $('f_ocr').closest('details').open = false;
     setSaveState(article ? 'Enregistré ✓' : '', 'ok');
     setOcrState(article ? '' : 'Commence par photographier l\'étiquette.');
@@ -556,15 +698,15 @@
   }
   $('articleForm').addEventListener('input', (e) => {
     markDirty();
-    if (['f_color', 'f_material', 'f_collab'].includes(e.target.id)) renderChips();
+    if (['f_color_other', 'f_collab'].includes(e.target.id)) renderChips();
   });
   $('articleForm').addEventListener('change', () => markDirty());
   $('f_code').addEventListener('input', () => { $('f_code').value = $('f_code').value.toUpperCase(); applyDerived(); });
   $('f_ad').addEventListener('input', () => applyDerived());
-  ['f_gamme', 'f_saison', 'f_type', 'f_num'].forEach((id) => $(id).addEventListener('input', () => renderSummary()));
+  ['f_gamme', 'f_saison', 'f_type', 'f_num', 'f_material'].forEach((id) => $(id).addEventListener('input', () => renderSummary()));
 
   // Boutons de choix rapides (valeurs les plus utilisées)
-  const CHIP_FIELDS = { color: 8, material: 6, collab: 5 };
+  const CHIP_FIELDS = { collab: 5 };
   function topValues(f, n) {
     const counts = new Map();
     for (const a of articles) {
@@ -573,7 +715,18 @@
     }
     return [...counts.entries()].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], 'fr')).slice(0, n).map((e) => e[0]);
   }
+  // Champ « autre couleur » : seulement pour une couleur hors palette
+  function syncColorOther() {
+    const c = colorInfo($('f_color').value);
+    $('f_color_other').value = c && !c.css ? $('f_color').value : '';
+  }
+  $('f_color_other').addEventListener('input', () => { $('f_color').value = $('f_color_other').value; });
+
   function renderChips() {
+    // Couleurs : palette complète avec pastilles
+    const cur = colorInfo($('f_color').value);
+    $('chips_color').innerHTML = COLORS.map(([key, label, css]) =>
+      `<button type="button" class="chip color ${cur && cur.key === key ? 'on' : ''}" data-f="color" data-v="${esc(key)}"><span class="cdot" style="background:${css}"></span>${esc(label)}</button>`).join('');
     for (const [f, n] of Object.entries(CHIP_FIELDS)) {
       const cur = $('f_' + f).value.trim();
       const vals = topValues(f, n);
@@ -585,7 +738,9 @@
     const c = e.target.closest('.chip');
     if (!c) return;
     const input = $('f_' + c.dataset.f);
-    input.value = input.value.trim() === c.dataset.v ? '' : c.dataset.v; // 2e appui = effacer
+    const same = c.dataset.f === 'color' ? (colorInfo(input.value) || {}).key === c.dataset.v : input.value.trim() === c.dataset.v;
+    input.value = same ? '' : c.dataset.v; // 2e appui = effacer
+    if (c.dataset.f === 'color') syncColorOther();
     renderChips();
     markDirty();
   }));
@@ -616,6 +771,7 @@
         <div class="sum-lines">
           ${v('f_saison') ? `<b>${esc(v('f_saison'))}</b><br>` : '<span style="color:#a15c00">Saison inconnue : choisis l\'année AD</span><br>'}
           ${esc(v('f_gamme'))}${v('f_type') ? ' · ' + esc(v('f_type')) : ''}${v('f_num') ? ' · n°' + esc(v('f_num')) : ''}
+          ${v('f_material') ? `<br><span style="color:#555">${esc(v('f_material'))}</span>` : ''}
         </div>
         <button type="button" class="linkbtn" id="toggleId">${idOpen ? 'Masquer le détail' : 'Corriger'}</button>`;
     }
@@ -804,6 +960,12 @@
       const best = (fromCode && fromCode.score >= 7) ? fromCode : (fromText && fromText.score >= 7) ? fromText : (fromCode || fromText);
       const ad = out.ad || parser.findAd(out.text || '') || '';
       if (out.text) $('f_ocr').value = out.text;
+      // Composition lue sur l'étiquette (sans écraser une saisie manuelle)
+      const compo = parseComposition(out.text || '');
+      if (compo && (!$('f_material').value.trim() || $('f_material').value === lastAutoCompo)) {
+        $('f_material').value = compo;
+        lastAutoCompo = compo;
+      }
       if (best) {
         $('f_code').value = best.code;
         if (ad) $('f_ad').value = ad;

@@ -200,7 +200,22 @@
             gap: 6px;
         }
 
+        .cdot {
+            display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+            border: 1px solid rgba(0,0,0,.18); vertical-align: -2px; margin-right: 5px; flex: none;
+        }
+        .info-item .cdot { width: 15px; height: 15px; vertical-align: -3px; margin-right: 7px; }
+        .color-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+        .color-row:empty { display: none; }
+        .color-filter {
+            width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+            border: 1px solid rgba(0,0,0,.2); box-shadow: 0 0 0 2px #fff; transition: transform .15s, box-shadow .15s;
+        }
+        .color-filter:hover { transform: scale(1.1); }
+        .color-filter.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #111; }
         .product-tag {
+            display: inline-flex;
+            align-items: center;
             padding: 5px 11px;
             background: #f5f5f5;
             border-radius: 12px;
@@ -632,6 +647,7 @@
                         <option value="">Tous les types</option>
                     </select>
                 </div>
+                <div class="color-row" id="colorFilters" aria-label="Filtrer par couleur"></div>
             </div>
         </div>
     </div>
@@ -676,6 +692,37 @@
 
         // Échappe le texte avant de l'insérer dans la page
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // Palette de couleurs : valeur enregistrée (anglais, comme les fiches existantes) → nom affiché + pastille
+        const COLORS = [
+          ['Black', 'Noir', '#111111'], ['White', 'Blanc', '#ffffff'], ['Ecru', 'Écru', '#efe7d6'], ['Grey', 'Gris', '#9a9a9a'],
+          ['Charcoal', 'Anthracite', '#3a3a3a'], ['Beige', 'Beige', '#d8c4a3'], ['Camel', 'Camel', '#c19a6b'], ['Brown', 'Marron', '#6b4423'],
+          ['Navy', 'Bleu marine', '#1d2a4d'], ['Blue', 'Bleu', '#2f62d6'], ['Light blue', 'Bleu clair', '#9ec5ea'], ['Green', 'Vert', '#2e7d32'],
+          ['Khaki', 'Kaki', '#6f6b3e'], ['Red', 'Rouge', '#c62828'], ['Burgundy', 'Bordeaux', '#6d1a2a'], ['Pink', 'Rose', '#ec8fb0'],
+          ['Orange', 'Orange', '#ef6c00'], ['Yellow', 'Jaune', '#f4c20d'], ['Purple', 'Violet', '#6a3d9a'],
+          ['Silver', 'Argent', 'linear-gradient(135deg,#f2f2f2,#9a9a9a)'], ['Gold', 'Or', 'linear-gradient(135deg,#f6e27a,#b8860b)'],
+          ['Multicolor', 'Multicolore', 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'],
+          ['Pattern', 'Motif', 'repeating-linear-gradient(45deg,#111 0 3px,#fff 3px 6px)'],
+        ];
+        const COLOR_ALIASES = {
+          noir: 'Black', blanc: 'White', 'écru': 'Ecru', ecru: 'Ecru', ivoire: 'Ecru', ivory: 'Ecru', 'off white': 'Ecru', 'off-white': 'Ecru',
+          gris: 'Grey', gray: 'Grey', anthracite: 'Charcoal', marron: 'Brown', 'bleu marine': 'Navy', marine: 'Navy', bleu: 'Blue',
+          'bleu clair': 'Light blue', vert: 'Green', kaki: 'Khaki', khaki: 'Khaki', rouge: 'Red', bordeaux: 'Burgundy', wine: 'Burgundy',
+          rose: 'Pink', jaune: 'Yellow', violet: 'Purple', argent: 'Silver', or: 'Gold', multicolore: 'Multicolor', multi: 'Multicolor',
+          motif: 'Pattern', check: 'Pattern', stripe: 'Pattern', stripes: 'Pattern',
+        };
+        function colorInfo(value) {
+          const v = String(value || '').trim();
+          if (!v) return null;
+          const low = v.toLowerCase();
+          const key = COLOR_ALIASES[low] || (COLORS.find((c) => c[0].toLowerCase() === low) || [])[0];
+          const c = key && COLORS.find((x) => x[0] === key);
+          return c ? { key: c[0], label: c[1], css: c[2] } : { key: v, label: v, css: null };
+        }
+        function colorDot(value) {
+          const c = colorInfo(value);
+          return c && c.css ? `<span class="cdot" style="background:${c.css}"></span>` : '';
+        }
+        let colorFilter = '';
         let currentMainImage = null;
 
 
@@ -739,7 +786,7 @@
                             <div class="product-name">${esc(name)}</div>
                             <div class="product-tags">
                                 ${product.gamme || product.Gamme ? `<span class="product-tag">${esc(product.gamme || product.Gamme)}</span>` : ''}
-                                ${product.color || product.Color ? `<span class="product-tag">${esc(product.color || product.Color)}</span>` : ''}
+                                ${product.color || product.Color ? `<span class="product-tag">${colorDot(product.color || product.Color)}${esc(colorInfo(product.color || product.Color).label)}</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -824,8 +871,8 @@
                     ${getType(product) ? `<div class="info-item"><strong>Type</strong><span>${esc(getType(product))}</span></div>` : ''}
                     ${getNum(product) ? `<div class="info-item"><strong>Numéro</strong><span>${esc(getNum(product))}</span></div>` : ''}
                     ${getCollab(product) ? `<div class="info-item"><strong>Collaboration</strong><span>${esc(getCollab(product))}</span></div>` : ''}
-                    ${getMaterial(product) ? `<div class="info-item"><strong>Matériau</strong><span>${esc(getMaterial(product))}</span></div>` : ''}
-                    ${getColor(product) ? `<div class="info-item"><strong>Couleur</strong><span>${esc(getColor(product))}</span></div>` : ''}
+                    ${getMaterial(product) ? `<div class="info-item"><strong>Composition</strong><span>${esc(getMaterial(product))}</span></div>` : ''}
+                    ${getColor(product) ? `<div class="info-item"><strong>Couleur</strong><span>${colorDot(getColor(product))}${esc(colorInfo(getColor(product)).label)}</span></div>` : ''}
                     ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${esc(getAd(product))}</span></div>` : ''}
                     ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${esc(getOcr(product))}</span></div>` : ''}
                 </div>
@@ -861,9 +908,31 @@
             document.getElementById('typeFilter').innerHTML = 
                 '<option value="">Tous les types</option>' +
                 types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+
+            renderColorFilters();
             
             applyURLFilters();
         }
+
+        // Pastilles de couleur cliquables (seulement les couleurs présentes)
+        function renderColorFilters() {
+            const present = new Map();
+            for (const p of products) {
+                const c = colorInfo(p.color || p.Color);
+                if (c && c.css && !present.has(c.key)) present.set(c.key, c);
+            }
+            const order = COLORS.map((c) => c[0]);
+            const list = [...present.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+            document.getElementById('colorFilters').innerHTML = list.length < 2 ? '' : list.map((c) =>
+                `<button type="button" class="color-filter ${colorFilter === c.key ? 'on' : ''}" data-key="${esc(c.key)}" title="${esc(c.label)}" aria-label="${esc(c.label)}" style="background:${c.css}"></button>`).join('');
+        }
+        document.getElementById('colorFilters').addEventListener('click', (e) => {
+            const b = e.target.closest('.color-filter');
+            if (!b) return;
+            colorFilter = colorFilter === b.dataset.key ? '' : b.dataset.key;
+            renderColorFilters();
+            filterProducts();
+        });
 
         function filterProducts() {
             const search = document.getElementById('searchBox').value.toLowerCase();
@@ -883,8 +952,11 @@
                 const matchGamme = !gamme || (product.gamme === gamme || product.Gamme === gamme);
                 const matchSaison = !saison || (product.saison === saison || product.Saison === saison);
                 const matchType = !type || (product.type === type || product.Type === type);
+                const pc = colorInfo(product.color || product.Color);
+                const matchColor = !colorFilter || (pc && pc.key === colorFilter);
+                const matchColorWord = !search || (pc && pc.label.toLowerCase().includes(search));
 
-                return matchSearch && matchGamme && matchSaison && matchType;
+                return (matchSearch || matchColorWord) && matchGamme && matchSaison && matchType && matchColor;
             });
 
             displayProducts();

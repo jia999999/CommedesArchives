@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 const html = readFileSync(new URL('../src/admin.html', import.meta.url), 'utf8');
 const src = html.match(/\/\/ LABEL-PARSER-START([\s\S]*?)\/\/ LABEL-PARSER-END/)[1];
-const labelParser = new Function(src + '; return labelParser;')();
+const { labelParser, parseComposition } = new Function(src + '; return { labelParser, parseComposition };')();
 const refs = JSON.parse(readFileSync(new URL('../src/refs-seed.json', import.meta.url), 'utf8'));
 const P = labelParser(refs);
 const rows = readFileSync(new URL('./fixtures-ocr.jsonl', import.meta.url), 'utf8').trim().split('\n').map(JSON.parse);
@@ -41,4 +41,20 @@ test('déduction gamme / saison / type comme dans AppSheet', () => {
     if (d.saison) { total++; if (d.saison === r.saison) same++; }
   }
   assert.ok(same / total > 0.95, `${same}/${total}`);
+});
+
+test('composition lue sur les étiquettes (japonais / anglais → français)', () => {
+  assert.equal(parseComposition('品質\n毛90%\nナイロン 10%'), 'Laine 90 %, Nylon 10 %');
+  assert.equal(parseComposition('品質\n表地\n毛 100%\n裏地\nキュプラ 100%'), 'Laine 100 % · Doublure : Cupro 100 %');
+  assert.equal(parseComposition('40% POLYESTER\n30%\nCOTTON\n30% ACRYLIC\nFABRIQUE AU JAPON\n40% POLYESTER\n30%\nCOTON'), 'Polyester 40 %, Coton 30 %, Acrylique 30 %');
+  assert.equal(parseComposition('100%\n綿\nサイズ'), 'Coton 100 %');
+  assert.equal(parseComposition('糖 100%'), 'Coton 100 %', '綿 mal lu par l\'OCR');
+  assert.equal(parseComposition('この製品は毛羽立ちやすい'), '', '« 毛羽 » (bouloches) n\'est pas de la laine');
+  assert.equal(parseComposition('表地 ポリエステル100%\n中わた ダウン90% フェザー10%\n牛革使用'), 'Polyester 100 % · Garnissage : Duvet 90 %, Plume 10 % · Cuir de vache');
+  assert.equal(parseComposition(''), '');
+  // sur les 60 vraies étiquettes
+  const found = rows.filter((r) => parseComposition(r.ocr)).length;
+  assert.ok(found >= 30, `${found} compositions trouvées`);
+  const hn = rows.find((r) => r.code === 'HN-T048');
+  assert.equal(parseComposition(hn.ocr), 'Laine 90 %, Nylon 10 %');
 });
