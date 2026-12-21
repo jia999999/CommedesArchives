@@ -122,7 +122,7 @@
       <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
       <div>
         <h3 style="margin:0 0 6px">1 · Étiquette</h3>
-        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien à plat et nette : le code et l'année AD sont lus automatiquement.</p>
+        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien nette : l'IA lit le code et l'année AD (japonais compris).</p>
         <div class="ocrstate" id="ocrState"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
           <button class="btn small" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
@@ -199,7 +199,6 @@
 <script>
 (() => {
   const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
-  const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
   const SUGGEST = ['gamme', 'saison', 'type', 'collab', 'material', 'color'];
   const WEB_MAX = 2000, WEB_QUALITY = 0.88;
   const THUMB_MAX = 700, THUMB_QUALITY = 0.82;
@@ -456,9 +455,9 @@
     return data;
   }
 
-  async function save() {
+  async function save(allowEmpty = false) {
     const data = formData();
-    if (!current && !FIELDS.some((f) => data[f].trim())) throw new Error('Remplis au moins un champ (code ou nom par exemple)');
+    if (!current && !allowEmpty && !FIELDS.some((f) => data[f].trim())) throw new Error('Remplis au moins un champ (code ou nom par exemple)');
     $('saveBtn').disabled = true;
     try {
       const res = current
@@ -536,41 +535,36 @@
   });
 
   $('rereadBtn').addEventListener('click', async () => {
-    if (tagBusy) return;
-    let src = lastTagFile;
-    if (!src && current && current.tag_url) {
-      try { src = await (await fetch(current.tag_url)).blob(); } catch { return toast('Impossible de recharger la photo', true); }
-    }
-    if (src) { tagBusy = true; try { await runOcr(src, true); } finally { tagBusy = false; } }
+    if (tagBusy || !current || !current.tag_url) return;
+    tagBusy = true;
+    try { await readTag(current.id); } finally { tagBusy = false; }
   });
 
   $('tagDelBtn').addEventListener('click', async () => {
     if (!current || !confirm('Supprimer la photo de l\'étiquette ? Cette action est irréversible.')) return;
     try {
       setCurrent((await api(`/api/admin/articles/${current.id}/tag`, { method: 'DELETE' })).article);
-      lastTagFile = null;
       renderTag();
     } catch (err) { toast(err.message, true); }
   });
 
-  let lastTagFile = null;
   async function handleTag(file) {
     if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) return toast('Ce fichier n\'est pas une image', true);
     tagBusy = true;
-    lastTagFile = file;
     const localUrl = URL.createObjectURL(file);
     renderTag(localUrl);
     try {
-      // 1. Lecture de l'étiquette (dans le navigateur)
-      await runOcr(file, false);
-      // 2. Enregistrement de l'article puis de la photo
-      try { if (!current || dirty) await save(); } catch (err) { setOcrState(err.message, 'err'); return; }
+      // 1. L'article doit exister pour y ranger la photo
+      setOcrState('Envoi de la photo…');
+      try { if (!current || dirty) await save(true); } catch (err) { setOcrState(err.message, 'err'); return; }
       const id = current.id;
-      setOcrState($('ocrState').textContent + ' · Envoi de la photo…', $('ocrState').className.replace('ocrstate', '').trim());
+      // 2. Envoi de la photo (original + versions web)
       const body = await uploadImageSet(file, `a/${id}/t-${randomId()}`);
       const res = await api(`/api/admin/articles/${id}/tag`, { method: 'POST', json: body });
       if (current && current.id === id) setCurrent(res.article);
-      setOcrState($('ocrState').textContent.replace(' · Envoi de la photo…', ' · Photo enregistrée ✓'), $('ocrState').className.replace('ocrstate', '').trim());
+      renderTag();
+      // 3. Lecture par l'IA
+      await readTag(id);
     } catch (err) {
       setOcrState('Erreur : ' + err.message, 'err');
     } finally {
@@ -579,68 +573,32 @@
     }
   }
 
-  let ocrWorker = null;
-  async function getOcrWorker() {
-    if (ocrWorker) return ocrWorker;
-    if (!window.Tesseract) {
-      await new Promise((resolve, reject) => {
-        const sc = document.createElement('script');
-        sc.src = TESSERACT_URL;
-        sc.onload = resolve;
-        sc.onerror = () => reject(new Error('module de lecture indisponible (connexion ?)'));
-        document.head.appendChild(sc);
-      });
-    }
-    ocrWorker = await Tesseract.createWorker('eng');
-    return ocrWorker;
-  }
-
-  // Prépare l'image : taille raisonnable + niveaux de gris (lecture plus fiable)
-  async function ocrImage(file) {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
-    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(bitmap.width * scale); c.height = Math.round(bitmap.height * scale);
-    const ctx = c.getContext('2d');
-    ctx.filter = 'grayscale(1) contrast(1.4)';
-    ctx.drawImage(bitmap, 0, 0, c.width, c.height);
-    bitmap.close && bitmap.close();
-    return c;
-  }
-
-  async function runOcr(file, manual) {
+  // Lecture de l'étiquette enregistrée par l'IA de Cloudflare
+  async function readTag(id) {
+    setOcrState('Lecture de l\'étiquette par l\'IA… (quelques secondes)');
     try {
-      setOcrState('Chargement du lecteur d\'étiquette… (la 1re fois peut prendre quelques secondes)');
-      const worker = await getOcrWorker();
-      setOcrState('Lecture de l\'étiquette…');
-      const img = await ocrImage(file);
-      let { data } = await worker.recognize(img, { rotateAuto: true });
-      let text = (data && data.text || '').trim();
-      let res = parser.parse(text);
-      if (!res.code) {
-        // 2e essai : image tournée d'un quart de tour (étiquette photographiée de travers)
-        const r = document.createElement('canvas');
-        r.width = img.height; r.height = img.width;
-        const rc = r.getContext('2d');
-        rc.translate(r.width, 0); rc.rotate(Math.PI / 2); rc.drawImage(img, 0, 0);
-        const second = await worker.recognize(r);
-        const t2 = (second.data && second.data.text || '').trim();
-        const res2 = parser.parse(t2);
-        if (res2.code) { text = t2; res = res2; }
-      }
-      $('f_ocr').value = text;
-      dirty = true;
-      if (res.code) {
-        $('f_code').value = res.code;
-        if (res.ad) $('f_ad').value = res.ad;
+      const out = await api(`/api/admin/articles/${id}/tag/read`, { method: 'POST' });
+      if (!current || current.id !== id) return;
+      // Code proposé par l'IA, vérifié avec les tables ; sinon recherché dans le texte lu
+      const fromCode = parser.findCode(out.code || '');
+      const fromText = parser.findCode(out.text || '');
+      const best = (fromCode && fromCode.score >= 7) ? fromCode : (fromText && fromText.score >= 7) ? fromText : (fromCode || fromText);
+      const ad = out.ad || parser.findAd(out.text || '') || '';
+      if (out.text) $('f_ocr').value = out.text;
+      if (best) {
+        $('f_code').value = best.code;
+        if (ad) $('f_ad').value = ad;
         applyDerived();
-        const msg = `Code lu : ${res.code}` + (res.ad ? ` · AD${res.ad}` : ' · année AD non lue, choisis-la ci-dessous');
-        setOcrState(msg + ' — vérifie les champs', res.ad ? 'ok' : 'warn');
-        if (!res.ad) $('f_ad').focus();
+        setOcrState(`Code lu : ${best.code}` + (ad ? ` · AD${ad}` : ' · année AD non lue, choisis-la ci-dessous') + ' — vérifie puis enregistre', ad ? 'ok' : 'warn');
+        if (!ad) $('f_ad').focus();
       } else {
-        setOcrState(text ? 'Code non trouvé sur la photo : tape-le à la main (ou reprends une photo plus nette).' : 'Aucun texte lu : reprends une photo plus nette et bien éclairée.', 'warn');
-        if (!manual) $('f_code').focus();
+        setOcrState('Code non trouvé sur la photo : tape-le à la main ou reprends une photo plus nette.', 'warn');
+        $('f_code').focus();
       }
+      dirty = true;
+      $('saveState').textContent = 'Modifications non enregistrées';
+      await save();
+      setOcrState($('ocrState').textContent.replace(' — vérifie puis enregistre', ' — enregistré, vérifie les champs'), $('ocrState').className.replace('ocrstate', '').trim());
     } catch (err) {
       setOcrState('Lecture automatique impossible (' + err.message + ') : tape le code à la main.', 'warn');
     }

@@ -29,7 +29,7 @@ export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 4;
+const API_VERSION = 5;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 
@@ -41,7 +41,7 @@ export const OCR_MODELS = [
   '@cf/meta/llama-3.2-11b-vision-instruct',
 ];
 export const DEFAULT_OCR_MODEL = OCR_MODELS[0];
-const OCR_PROMPT = `This is a photo of a COMME des GARÇONS garment care label. It contains Japanese and English text.
+const OCR_PROMPT = `This is a photo of a COMME des GARÇONS garment care label. It contains Japanese and English text. The photo may be rotated or upside down: read it in the right orientation.
 1. Find the product number (品番). It always has this exact shape: one character (letter or digit), one letter, a hyphen, one letter, three digits. Examples: HN-T048, 1F-B006, PG-K507, YE-T006. Read it very carefully, character by character (0 is a digit, O is a letter).
 2. Find the year printed as "AD" followed by four digits (example: AD2004).
 3. Transcribe all the text you can read on the label, line by line, keeping the Japanese.

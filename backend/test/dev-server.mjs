@@ -12,7 +12,20 @@ import worker from '../src/index.js';
 import { makeEnv } from './mocks.mjs';
 
 const PORT = Number(process.env.PORT || 8787);
-const env = makeEnv();
+const env = makeEnv({
+  // Test uniquement : fausse IA qui lit l'image avec tesseract
+  AI: {
+    async run(model, input) {
+      const url = input.messages[0].content[1].image_url.url;
+      const f = join(tmpdir(), `ai-${Date.now()}.img`);
+      await writeFile(f, Buffer.from(url.split(',')[1], 'base64'));
+      const text = await new Promise((resolve) => execFile('tesseract', [f, '-'], (err, out) => resolve(err ? '' : out)));
+      const code = (text.match(/[0-9A-Z][A-Z]-[A-Z]\d{3}/) || [''])[0];
+      const ad = (text.match(/AD(\d{4})/) || ['', ''])[1];
+      return { response: JSON.stringify({ code, ad, text }) };
+    },
+  },
+});
 const SITE_DIR = new URL('../../', import.meta.url);
 
 const server = http.createServer(async (req, res) => {

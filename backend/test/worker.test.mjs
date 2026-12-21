@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 4);
+  assert.equal(h.version, 5);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
