@@ -14,7 +14,7 @@ fallthrough = true
 [[d1_databases]]
 binding = "DB"
 database_name = "commedesarchives"
-database_id = "A_REMPLACER_PAR_L_ID_DE_TA_BASE"
+database_id = "0717b75c-5631-44b4-bd4c-5bf4949ca733"
 
 # Stockage des photos
 [[r2_buckets]]
