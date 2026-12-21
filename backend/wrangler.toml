@@ -14,7 +14,7 @@ binding = "AI"
 # La page d'administration est intégrée au Worker sous forme de texte
 [[rules]]
 type = "Text"
-globs = ["**/*.html", "**/*.sql"]
+globs = ["**/*.html", "**/*.sql", "**/*.css"]
 fallthrough = true
 
 # Icônes de l'application (écran d'accueil)

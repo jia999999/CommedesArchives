@@ -448,3 +448,12 @@ test('le catalogue (site autorisé) peut utiliser l\'admin, les autres sites non
   assert.match(r.headers.get('Content-Security-Policy'), /frame-ancestors 'self' https:\/\/jia999999\.github\.io http:\/\/localhost:8787/);
   assert.equal(r.headers.get('X-Frame-Options'), null);
 });
+
+test('le formulaire reçoit le thème commun du site', async () => {
+  const env = makeEnv();
+  const html = await (await call(env, 'GET', '/admin', { auth: false })).text();
+  assert.ok(!html.includes('/*__THEME__*/'));
+  assert.match(html, /--ink: #111111;/);
+  assert.match(html, /--radius-card: 16px;/);
+  assert.match(html, /var\(--ink\)/);
+});
