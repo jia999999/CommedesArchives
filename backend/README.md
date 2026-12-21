@@ -9,7 +9,7 @@ gratuite tant que les photos tiennent dans 10 Go :
 | **R2** (stockage) | les photos : original + version web + miniature | 10 Go/mois, bande passante illimitée et gratuite |
 | **Worker** (programme) | l'API lue par le site + la page `/admin` | 100 000 requêtes/jour |
 
-Au-delà de 10 Go de photos, R2 coûte 0,015 $ par Go et par mois (environ 140 Go pour 2 €).
+Au-delà de 10 Go de photos, R2 coûte environ 0,015 à 0,0185 $ par Go et par mois (hausse annoncée pour 2027), soit plus de 100 Go pour 2 €.
 
 ## Ce qui change au quotidien
 
@@ -42,9 +42,10 @@ npx wrangler d1 create commedesarchives
 ```
 Copie le `database_id` affiché dans `wrangler.toml`, à la place de `A_REMPLACER_PAR_L_ID_DE_TA_BASE`.
 ```bash
-npx wrangler r2 bucket create commedesarchives-photos
 npm run db:init           # crée les tables
 ```
+Les photos vont dans le compartiment R2 `cdgimage`, déjà créé. Pour en utiliser un autre, change
+`bucket_name` dans `wrangler.toml`.
 
 ### 4. Choisir le mot de passe administrateur
 ```bash
@@ -94,7 +95,7 @@ Optionnel : dans `wrangler.toml`, mets `ALLOWED_ORIGIN` à l'adresse de ton site
 - **Base** : `npm run db:backup` produit `sauvegarde-base.sql`, un fichier SQL standard
   lisible par n'importe quelle base SQLite. D1 garde aussi un historique des 7 derniers jours (« Time Travel »).
 - **Photos** : R2 est compatible S3. Un outil comme [rclone](https://rclone.org) copie tout le
-  bucket sur ton ordinateur ou un disque (`rclone sync r2:commedesarchives-photos ./photos`).
+  bucket sur ton ordinateur ou un disque (`rclone sync r2:cdgimage ./photos`).
 
 Tes données sont dans des formats standard : tu peux quitter Cloudflare quand tu veux.
 

@@ -19,7 +19,7 @@ database_id = "A_REMPLACER_PAR_L_ID_DE_TA_BASE"
 # Stockage des photos
 [[r2_buckets]]
 binding = "PHOTOS"
-bucket_name = "commedesarchives-photos"
+bucket_name = "cdgimage"
 
 [vars]
 # Site autorisé à lire l'API ("*" = tous). Exemple : "https://jia999999.github.io"
