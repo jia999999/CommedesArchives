@@ -24,6 +24,25 @@ import ADMIN_HTML from './admin.html';
 import SCHEMA_SQL from '../schema.sql';
 import REFS_SEED from './refs-seed.json';
 import { Buffer } from 'node:buffer';
+import ICON_180 from './icons/admin-180.png';
+import ICON_192 from './icons/admin-192.png';
+import ICON_512 from './icons/admin-512.png';
+
+// Application installable : manifeste + icônes de l'admin
+const ADMIN_MANIFEST = JSON.stringify({
+  name: 'COMME des ARCHIVES — Admin',
+  short_name: 'CdA Admin',
+  start_url: '/admin',
+  scope: '/admin',
+  display: 'standalone',
+  background_color: '#fafafa',
+  theme_color: '#ffffff',
+  icons: [
+    { src: '/admin/icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: '/admin/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
+  ],
+});
+const ADMIN_ICONS = { '/admin/icon-180.png': ICON_180, '/admin/icon-192.png': ICON_192, '/admin/icon-512.png': ICON_512 };
 
 export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
@@ -192,6 +211,12 @@ async function route(request, env) {
   }
   if (method === 'GET' && path === '/') {
     return Response.redirect(url.origin + '/admin', 302);
+  }
+  if (method === 'GET' && path === '/admin/manifest.webmanifest') {
+    return new Response(ADMIN_MANIFEST, { headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, max-age=86400' } });
+  }
+  if (method === 'GET' && ADMIN_ICONS[path]) {
+    return new Response(ADMIN_ICONS[path], { headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=604800' } });
   }
   if (method === 'GET' && path === '/admin') {
     return new Response(ADMIN_HTML, {

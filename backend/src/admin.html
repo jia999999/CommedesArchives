@@ -2,7 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Application installable : icône et plein écran sur l'écran d'accueil -->
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/admin/icon-180.png">
+<link rel="icon" type="image/png" href="/admin/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CdA Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex, nofollow">
 <title>Administration — COMMEdesARCHIVES</title>
 <style>
@@ -11,7 +20,10 @@
   button, input, select, textarea { font: inherit; color: inherit; }
   .hidden { display: none !important; }
 
-  header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 20px; display: flex; align-items: center; gap: 12px; }
+  header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 20px; padding-top: calc(14px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; }
+  .installhint { background: #111; color: #fff; font-size: 14px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; }
+  .installhint b { font-weight: 600; }
+  .installhint button { margin-left: auto; background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
   header h1 { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; flex: 1; }
   main { max-width: 1100px; margin: 0 auto; padding: 20px; }
 
@@ -136,7 +148,7 @@
   .bottombar .bigbtn { width: auto; padding: 13px 18px; font-size: 16px; }
   .fab { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 20; border: 0; border-radius: 999px; background: #111; color: #fff; font-size: 16px; font-weight: 600; padding: 16px 20px; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; }
   @media (max-width: 600px) {
-    header { padding: 10px 14px; }
+    header { padding: 10px 14px; padding-top: calc(10px + env(safe-area-inset-top)); }
     header h1 { font-size: 12px; letter-spacing: .1em; }
     .list { grid-template-columns: 1fr 1fr; gap: 10px; }
     .toolbar #newBtn { display: none; }
@@ -147,6 +159,10 @@
 </head>
 <body>
 
+<div class="installhint hidden" id="installHint">
+  <span>📲 Installe l'admin comme une app : touche <b>Partager</b> <span aria-hidden="true">⬆︎</span> puis <b>« Sur l'écran d'accueil »</b>.</span>
+  <button type="button" id="installHintClose">OK</button>
+</div>
 <header>
   <h1>COMMEdesARCHIVES · Admin</h1>
   <button class="btn ghost small hidden" id="logoutBtn">Se déconnecter</button>
@@ -1227,6 +1243,19 @@
   window.addEventListener('beforeunload', (e) => {
     if (busySlots.size || dirty) { e.preventDefault(); e.returnValue = ''; }
   });
+
+  // ---------- Installation sur l'écran d'accueil (iPhone / iPad, dans Safari) ----------
+  (() => {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
+    let dismissed = false;
+    try { dismissed = localStorage.getItem('cda_install_hint') === '1'; } catch { /* navigation privée */ }
+    if (ios && !standalone && !dismissed) $('installHint').classList.remove('hidden');
+    $('installHintClose').addEventListener('click', () => {
+      $('installHint').classList.add('hidden');
+      try { localStorage.setItem('cda_install_hint', '1'); } catch { /* rien */ }
+    });
+  })();
 
   // ---------- Démarrage ----------
   if (password) {

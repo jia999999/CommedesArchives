@@ -17,6 +17,12 @@ type = "Text"
 globs = ["**/*.html", "**/*.sql"]
 fallthrough = true
 
+# Icônes de l'application (écran d'accueil)
+[[rules]]
+type = "Data"
+globs = ["**/*.png"]
+fallthrough = true
+
 # Base de données (articles)
 # Remplace database_id par l'identifiant affiché par :  npx wrangler d1 create commedesarchives
 [[d1_databases]]

@@ -403,3 +403,24 @@ test('garde-fou : au-delà de la limite mensuelle, Google n\'est plus appelé', 
     globalThis.fetch = realFetch;
   }
 });
+
+test('application installable : manifeste et icônes de l\'admin', async () => {
+  const env = makeEnv();
+  let r = await call(env, 'GET', '/admin/manifest.webmanifest', { auth: false });
+  assert.equal(r.status, 200);
+  const m = await r.json();
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.start_url, '/admin');
+  assert.equal(m.short_name, 'CdA Admin');
+  for (const s of [180, 192, 512]) {
+    r = await call(env, 'GET', `/admin/icon-${s}.png`, { auth: false });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('Content-Type'), 'image/png');
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.equal(buf.subarray(1, 4).toString(), 'PNG');
+    assert.equal(buf.readUInt32BE(16), s, 'largeur de l\'icône');
+  }
+  const html = await (await call(env, 'GET', '/admin', { auth: false })).text();
+  assert.match(html, /rel="apple-touch-icon" href="\/admin\/icon-180.png"/);
+  assert.match(html, /rel="manifest"/);
+});
