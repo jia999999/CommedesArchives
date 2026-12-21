@@ -24,7 +24,7 @@ jobs:
         run: |
           for i in $(seq 1 30); do
             v=$(curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/api/health | grep -o '"version":[0-9]*' | cut -d: -f2)
-            echo "version serveur : $v"; [ "$v" -ge 4 ] && exit 0; sleep 20
+            echo "version serveur : $v"; [ "$v" -ge 6 ] && exit 0; sleep 20
           done; exit 1
       - name: Banc d'essai IA
         env:

@@ -29,7 +29,7 @@ export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 5;
+const API_VERSION = 6;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 
@@ -72,7 +72,29 @@ async function readLabelWithAI(env, bytes, contentType, model = DEFAULT_OCR_MODE
     : out?.response != null ? (typeof out.response === 'string' ? out.response : JSON.stringify(out.response))
     : out?.choices?.[0]?.message?.content ?? JSON.stringify(out);
   const parsed = parseAiJson(raw);
-  return { model, ms: Date.now() - t0, raw, code: parsed.code || '', ad: String(parsed.ad || '').replace(/\D/g, '').slice(0, 4), text: parsed.text || raw, usage: out?.usage };
+  return { engine: 'ai', model, ms: Date.now() - t0, raw, code: parsed.code || '', ad: String(parsed.ad || '').replace(/\D/g, '').slice(0, 4), text: parsed.text || raw, usage: out?.usage };
+}
+
+// OCR Google Cloud Vision (le même moteur de Google qu'AppSheet) — clé dans le secret GOOGLE_VISION_KEY
+async function readLabelWithGoogle(env, bytes) {
+  const t0 = Date.now();
+  const res = await fetch(`https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(env.GOOGLE_VISION_KEY)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      requests: [{
+        image: { content: Buffer.from(bytes).toString('base64') },
+        features: [{ type: 'TEXT_DETECTION' }],
+        imageContext: { languageHints: ['ja', 'en'] },
+      }],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  const r = data.responses && data.responses[0];
+  const err = (data.error && data.error.message) || (r && r.error && r.error.message);
+  if (!res.ok || err) throw new Error('Google Vision : ' + (err || res.status));
+  const text = (r && (r.fullTextAnnotation?.text || r.textAnnotations?.[0]?.description)) || '';
+  return { engine: 'google', model: 'google-vision', ms: Date.now() - t0, code: '', ad: '', text: text.trim() };
 }
 
 export function parseAiJson(raw) {
@@ -168,7 +190,7 @@ async function route(request, env) {
     return serveImage(request, env, decodeURIComponent(url.pathname.slice(5)));
   }
   if (method === 'GET' && path === '/api/health') {
-    return json({ ok: true, version: API_VERSION, fields: FIELDS }, 200, publicCors(env));
+    return json({ ok: true, version: API_VERSION, fields: FIELDS, ocr: env.GOOGLE_VISION_KEY ? 'google' : 'ai' }, 200, publicCors(env));
   }
   if (method === 'GET' && path === '/api/articles') {
     const articles = await listArticles(env, url, { admin: false });
@@ -330,7 +352,19 @@ async function adminRoute(request, env, url, path, method) {
     const bytes = new Uint8Array(await obj.arrayBuffer());
     const type = obj.httpMetadata?.contentType || 'image/jpeg';
     const model = url.searchParams.get('model') || DEFAULT_OCR_MODEL;
+    const engine = url.searchParams.get('engine') || (env.GOOGLE_VISION_KEY ? 'google' : 'ai');
     try {
+      if (engine === 'google') {
+        if (!env.GOOGLE_VISION_KEY) throw new HttpError(400, 'Clé Google Vision non configurée');
+        try {
+          return json(await readLabelWithGoogle(env, bytes));
+        } catch (err) {
+          // Secours : IA Cloudflare si Google ne répond pas (quota, clé…)
+          if (!env.AI) throw err;
+          const out = await readLabelWithAI(env, bytes, type, model);
+          return json({ ...out, fallback: String(err.message || err) });
+        }
+      }
       return json(await readLabelWithAI(env, bytes, type, model));
     } catch (err) {
       if (err instanceof HttpError) throw err;

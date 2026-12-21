@@ -22,7 +22,7 @@ for (const model of MODELS) {
   for (const a of samples) {
     let out;
     for (let attempt = 0; attempt < 2 && !out; attempt++) {
-      const r = await fetch(`${API_URL}/api/admin/articles/${a.id}/tag/read?model=${encodeURIComponent(model)}`, { method: 'POST', headers: H });
+      const r = await fetch(`${API_URL}/api/admin/articles/${a.id}/tag/read?${model === 'google' ? 'engine=google' : 'engine=ai&model=' + encodeURIComponent(model)}`, { method: 'POST', headers: H });
       const body = await r.json().catch(() => ({}));
       if (r.ok) out = body; else if (attempt === 1) { errors++; misses.push(`${a.code}: ERREUR ${body.error || r.status}`); }
     }

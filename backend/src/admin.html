@@ -122,7 +122,7 @@
       <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
       <div>
         <h3 style="margin:0 0 6px">1 · Étiquette</h3>
-        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien nette : l'IA lit le code et l'année AD (japonais compris).</p>
+        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien nette : le code et l'année AD sont lus automatiquement (japonais compris).</p>
         <div class="ocrstate" id="ocrState"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
           <button class="btn small" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
@@ -575,7 +575,7 @@
 
   // Lecture de l'étiquette enregistrée par l'IA de Cloudflare
   async function readTag(id) {
-    setOcrState('Lecture de l\'étiquette par l\'IA… (quelques secondes)');
+    setOcrState('Lecture de l\'étiquette… (quelques secondes)');
     try {
       const out = await api(`/api/admin/articles/${id}/tag/read`, { method: 'POST' });
       if (!current || current.id !== id) return;
@@ -589,7 +589,8 @@
         $('f_code').value = best.code;
         if (ad) $('f_ad').value = ad;
         applyDerived();
-        setOcrState(`Code lu : ${best.code}` + (ad ? ` · AD${ad}` : ' · année AD non lue, choisis-la ci-dessous') + ' — vérifie puis enregistre', ad ? 'ok' : 'warn');
+        const by = out.engine === 'google' ? ' (Google)' : ' (IA)';
+        setOcrState(`Code lu${by} : ${best.code}` + (ad ? ` · AD${ad}` : ' · année AD non lue, choisis-la ci-dessous') + ' — vérifie puis enregistre', ad ? 'ok' : 'warn');
         if (!ad) $('f_ad').focus();
       } else {
         setOcrState('Code non trouvé sur la photo : tape-le à la main ou reprends une photo plus nette.', 'warn');

@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 5);
+  assert.equal(h.version, 6);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
@@ -328,4 +328,41 @@ test('lecture de l\'étiquette par l\'IA (simulée)', async () => {
 
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?model=autre`)).status, 400);
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`, { auth: false })).status, 401);
+});
+
+test('lecture de l\'étiquette par Google Vision, avec secours IA', async () => {
+  const realFetch = globalThis.fetch;
+  let googleCalls = 0, fail = false;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith('https://vision.googleapis.com/')) {
+      googleCalls++;
+      const body = JSON.parse(init.body);
+      assert.equal(body.requests[0].features[0].type, 'TEXT_DETECTION');
+      assert.deepEqual(body.requests[0].imageContext.languageHints, ['ja', 'en']);
+      assert.ok(String(url).includes('key=cle-google'));
+      if (fail) return new Response(JSON.stringify({ error: { message: 'quota' } }), { status: 429 });
+      return new Response(JSON.stringify({ responses: [{ fullTextAnnotation: { text: '品番\nHN-T048\nサイズ M\nAD2004\n' } }] }));
+    }
+    return realFetch(url, init);
+  };
+  try {
+    const env = makeEnv({ GOOGLE_VISION_KEY: 'cle-google', AI: { run: async () => ({ response: '{"code":"HN-T048","ad":"2004","text":"ia"}' }) } });
+    const a = await createArticle(env);
+    const folder = `a/${a.id}/t-aaaabbbbcccc`;
+    for (const [v, e] of [['original', 'jpg'], ['web', 'webp']]) await call(env, 'PUT', `/api/admin/blobs/${folder}/${v}.${e}`, { body: Buffer.from('IMG' + v) });
+    await call(env, 'POST', `/api/admin/articles/${a.id}/tag`, { json: { folder, original_ext: 'jpg', web_ext: 'webp' } });
+    let out = await (await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`)).json();
+    assert.equal(out.engine, 'google');
+    assert.match(out.text, /HN-T048/);
+    assert.equal(googleCalls, 1);
+    fail = true;
+    out = await (await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`)).json();
+    assert.equal(out.engine, 'ai');
+    assert.match(out.fallback, /quota/);
+    out = await (await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?engine=ai`)).json();
+    assert.equal(out.engine, 'ai');
+    assert.equal((await (await call(env, 'GET', '/api/health', { auth: false })).json()).ocr, 'google');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
