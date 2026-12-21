@@ -18,6 +18,16 @@
             -webkit-font-smoothing: antialiased;
         }
 
+        .admin-fab {
+            position: fixed; right: 16px; bottom: 16px; z-index: 900;
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(17,17,17,.85); color: #fff; text-decoration: none;
+            font-size: 13px; letter-spacing: .06em; text-transform: uppercase;
+            padding: 10px 14px; border-radius: 999px; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+            opacity: .55; transition: opacity .2s;
+        }
+        .admin-fab:hover, .admin-fab:active { opacity: 1; }
+        .admin-edit { display: inline-block; margin-top: 18px; font-size: 13px; color: #888; text-decoration: underline; }
         .header {
             background: white;
             border-bottom: 1px solid #e0e0e0;
@@ -626,6 +636,8 @@
         </div>
     </div>
 
+    <a class="admin-fab" id="adminLink" href="#" title="Administration">⚙ Admin</a>
+
     <div class="container">
         <div class="loading" id="loading">
             <div class="spinner"></div>
@@ -657,6 +669,10 @@
 
         let products = [];
         let filteredProducts = [];
+
+        // Accès à l'administration (protégée par mot de passe)
+        const ADMIN_URL = `${API_URL}/admin`;
+        document.getElementById('adminLink').href = ADMIN_URL;
 
         // Échappe le texte avant de l'insérer dans la page
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -813,6 +829,7 @@
                     ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${esc(getAd(product))}</span></div>` : ''}
                     ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${esc(getOcr(product))}</span></div>` : ''}
                 </div>
+                ${product.id ? `<a class="admin-edit" href="${ADMIN_URL}#article=${encodeURIComponent(product.id)}">Modifier cette pièce (admin)</a>` : ''}
             `;
 
             modal.classList.add('active');

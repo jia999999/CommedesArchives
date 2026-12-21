@@ -361,6 +361,20 @@
     fillSuggestions();
     renderList();
     show('listView');
+    openFromHash();
+  }
+
+  // Liens directs : /admin#article=12 (depuis le catalogue) ou /admin#nouveau
+  function openFromHash() {
+    const h = location.hash;
+    let m;
+    if ((m = h.match(/^#article=(\d+)$/))) {
+      const a = articles.find((x) => String(x.id) === m[1]);
+      if (a) openEditor(a); else toast('Article introuvable', true);
+    } else if (h === '#nouveau') {
+      openEditor(null);
+    }
+    if (h) history.replaceState(null, '', location.pathname);
   }
 
   function setRefs(r) {
