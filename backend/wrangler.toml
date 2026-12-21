@@ -1,0 +1,32 @@
+# Configuration du Worker Cloudflare de COMMEdesARCHIVES
+name = "commedesarchives-api"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+
+# La page d'administration est intégrée au Worker sous forme de texte
+[[rules]]
+type = "Text"
+globs = ["**/*.html"]
+fallthrough = true
+
+# Base de données (articles)
+# Remplace database_id par l'identifiant affiché par :  npx wrangler d1 create commedesarchives
+[[d1_databases]]
+binding = "DB"
+database_name = "commedesarchives"
+database_id = "A_REMPLACER_PAR_L_ID_DE_TA_BASE"
+
+# Stockage des photos
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "commedesarchives-photos"
+
+[vars]
+# Site autorisé à lire l'API ("*" = tous). Exemple : "https://jia999999.github.io"
+ALLOWED_ORIGIN = "*"
+# Optionnel : adresse publique du bucket R2 (domaine personnalisé), pour que les images
+# ne passent plus par le Worker. Laisser vide pour commencer.
+PUBLIC_PHOTOS_URL = ""
+
+# Le mot de passe administrateur n'est PAS ici : il est stocké en secret avec
+#   npx wrangler secret put ADMIN_PASSWORD

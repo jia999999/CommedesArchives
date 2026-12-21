@@ -1,0 +1,21 @@
+{
+  "name": "commedesarchives-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init": "wrangler d1 execute commedesarchives --remote --file=schema.sql",
+    "db:init:local": "wrangler d1 execute commedesarchives --local --file=schema.sql",
+    "db:backup": "wrangler d1 export commedesarchives --remote --output=sauvegarde-base.sql",
+    "migrate": "node migration/migrate-from-appsheet.mjs",
+    "test": "node --no-warnings --import ./test/register.mjs --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "optionalDependencies": {
+    "sharp": "^0.34.0"
+  }
+}

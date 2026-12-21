@@ -1,0 +1,385 @@
+// COMMEdesARCHIVES — API Cloudflare Worker
+//
+// Routes publiques (lecture seule) :
+//   GET  /api/articles              liste de tous les articles avec les URLs des photos
+//   GET  /api/articles/:id          un article
+//   GET  /img/<clé>                 une image stockée dans R2
+//   GET  /admin                     page d'administration (protégée par mot de passe côté API)
+//
+// Routes d'administration (en-tête  Authorization: Bearer <mot de passe>) :
+//   GET    /api/admin/check
+//   GET    /api/admin/articles                     liste complète (avec legacy_id et originaux)
+//   POST   /api/admin/articles                     créer un article (JSON)
+//   PUT    /api/admin/articles/:id                 modifier un article (JSON)
+//   DELETE /api/admin/articles/:id                 supprimer un article et ses photos
+//   PUT    /api/admin/blobs/<clé>                  envoyer un fichier image brut vers R2
+//   POST   /api/admin/articles/:id/photos/:pos     enregistrer une photo envoyée (JSON)
+//   DELETE /api/admin/articles/:id/photos/:pos     supprimer une photo
+//   POST   /api/admin/articles/:id/photos/swap     échanger deux positions {from, to}
+//
+// Les photos sont envoyées en flux direct vers R2 (aucun traitement côté serveur),
+// pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
+
+import ADMIN_HTML from './admin.html';
+
+export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
+const MAX_PHOTOS = 6;
+const MAX_FIELD_LENGTH = 2000;
+const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // le plan gratuit refuse les requêtes > 100 Mo
+
+// a/<article>/<position>-<aléatoire>/<version>.<extension>
+const BLOB_KEY_RE = /^a\/(\d+)\/([1-6])-([a-z0-9]{8,32})\/(original|web|thumb)\.(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
+const FOLDER_RE = /^a\/(\d+)\/([1-6])-([a-z0-9]{8,32})$/;
+const EXT_RE = /^(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
+
+const CONTENT_TYPES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+  avif: 'image/avif', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
+};
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      return await route(request, env, ctx);
+    } catch (err) {
+      if (err instanceof HttpError) return json({ error: err.message }, err.status);
+      console.error(err);
+      return json({ error: 'Erreur interne du serveur' }, 500);
+    }
+  },
+};
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/\/+$/, '') || '/';
+  const method = request.method;
+
+  // --- Public ---
+  if (method === 'OPTIONS' && path.startsWith('/api/') && !path.startsWith('/api/admin')) {
+    return new Response(null, { status: 204, headers: publicCors(env) });
+  }
+  if (method === 'GET' && path === '/') {
+    return Response.redirect(url.origin + '/admin', 302);
+  }
+  if (method === 'GET' && path === '/admin') {
+    return new Response(ADMIN_HTML, {
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'same-origin',
+      },
+    });
+  }
+  if ((method === 'GET' || method === 'HEAD') && path.startsWith('/img/')) {
+    return serveImage(request, env, decodeURIComponent(url.pathname.slice(5)));
+  }
+  if (method === 'GET' && path === '/api/articles') {
+    const articles = await listArticles(env, url, { admin: false });
+    return json({ articles }, 200, { ...publicCors(env), 'Cache-Control': 'public, max-age=60' });
+  }
+  let m;
+  if (method === 'GET' && (m = path.match(/^\/api\/articles\/(\d+)$/))) {
+    const article = await getArticle(env, url, Number(m[1]), { admin: false });
+    if (!article) throw new HttpError(404, 'Article introuvable');
+    return json({ article }, 200, { ...publicCors(env), 'Cache-Control': 'public, max-age=60' });
+  }
+
+  // --- Administration ---
+  if (path.startsWith('/api/admin/') || path === '/api/admin') {
+    await requireAdmin(request, env);
+    return adminRoute(request, env, url, path, method);
+  }
+
+  throw new HttpError(404, 'Page introuvable');
+}
+
+async function adminRoute(request, env, url, path, method) {
+  let m;
+  if (method === 'GET' && path === '/api/admin/check') return json({ ok: true });
+
+  if (path === '/api/admin/articles') {
+    if (method === 'GET') return json({ articles: await listArticles(env, url, { admin: true }) });
+    if (method === 'POST') {
+      const body = await readJson(request);
+      const data = cleanArticle(body);
+      const legacyId = body.legacy_id != null && body.legacy_id !== '' ? String(body.legacy_id).slice(0, 200) : null;
+      const cols = [...FIELDS, 'front', 'legacy_id'];
+      let res;
+      try {
+        res = await env.DB.prepare(
+          `INSERT INTO articles (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')}) RETURNING id`
+        ).bind(...FIELDS.map((f) => data[f]), data.front, legacyId).first();
+      } catch (err) {
+        if (/UNIQUE/i.test(String(err && err.message))) throw new HttpError(409, 'Cet article a déjà été importé');
+        throw err;
+      }
+      return json({ article: await getArticle(env, url, res.id, { admin: true }) }, 201);
+    }
+  }
+
+  if ((m = path.match(/^\/api\/admin\/articles\/(\d+)$/))) {
+    const id = Number(m[1]);
+    if (method === 'GET') {
+      const article = await getArticle(env, url, id, { admin: true });
+      if (!article) throw new HttpError(404, 'Article introuvable');
+      return json({ article });
+    }
+    if (method === 'PUT') {
+      await assertArticle(env, id);
+      const data = cleanArticle(await readJson(request));
+      await env.DB.prepare(
+        `UPDATE articles SET ${FIELDS.map((f) => `${f} = ?`).join(', ')}, front = ?, updated_at = datetime('now') WHERE id = ?`
+      ).bind(...FIELDS.map((f) => data[f]), data.front, id).run();
+      return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+    if (method === 'DELETE') {
+      await assertArticle(env, id);
+      const { results } = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ?').bind(id).all();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM photos WHERE article_id = ?').bind(id),
+        env.DB.prepare('DELETE FROM articles WHERE id = ?').bind(id),
+      ]);
+      await deleteKeys(env, results.flatMap(photoKeys));
+      return json({ ok: true });
+    }
+  }
+
+  if (method === 'PUT' && path.startsWith('/api/admin/blobs/')) {
+    const key = decodeURIComponent(url.pathname.slice('/api/admin/blobs/'.length));
+    const km = key.match(BLOB_KEY_RE);
+    if (!km) throw new HttpError(400, 'Clé de fichier invalide');
+    await assertArticle(env, Number(km[1]));
+    const length = Number(request.headers.get('Content-Length') || 0);
+    if (!length) throw new HttpError(411, 'Taille du fichier manquante');
+    if (length > MAX_UPLOAD_BYTES) throw new HttpError(413, 'Fichier trop lourd (95 Mo maximum)');
+    if (!request.body) throw new HttpError(400, 'Fichier vide');
+    await env.PHOTOS.put(key, request.body, {
+      httpMetadata: {
+        contentType: CONTENT_TYPES[km[5]],
+        cacheControl: 'public, max-age=31536000, immutable',
+      },
+    });
+    return json({ ok: true, key }, 201);
+  }
+
+  if (method === 'POST' && (m = path.match(/^\/api\/admin\/articles\/(\d+)\/photos\/swap$/))) {
+    const id = Number(m[1]);
+    await assertArticle(env, id);
+    const { from, to } = await readJson(request);
+    const a = Number(from), b = Number(to);
+    if (![a, b].every((p) => Number.isInteger(p) && p >= 1 && p <= MAX_PHOTOS) || a === b) {
+      throw new HttpError(400, 'Positions invalides');
+    }
+    const get = (p) => env.DB.prepare('SELECT * FROM photos WHERE article_id = ? AND position = ?').bind(id, p).first();
+    const [pa, pb] = await Promise.all([get(a), get(b)]);
+    const del = (p) => env.DB.prepare('DELETE FROM photos WHERE article_id = ? AND position = ?').bind(id, p);
+    const ins = (row, p) => env.DB.prepare(
+      `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, p, row.key_original, row.key_web, row.key_thumb, row.original_name ?? null, row.original_size ?? null);
+    const stmts = [del(a), del(b)];
+    if (pa) stmts.push(ins(pa, b));
+    if (pb) stmts.push(ins(pb, a));
+    await env.DB.batch(stmts);
+    return json({ article: await getArticle(env, url, id, { admin: true }) });
+  }
+
+  if ((m = path.match(/^\/api\/admin\/articles\/(\d+)\/photos\/([1-6])$/))) {
+    const id = Number(m[1]);
+    const pos = Number(m[2]);
+    await assertArticle(env, id);
+    const old = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ? AND position = ?').bind(id, pos).first();
+
+    if (method === 'DELETE') {
+      if (!old) throw new HttpError(404, 'Photo introuvable');
+      await env.DB.prepare('DELETE FROM photos WHERE article_id = ? AND position = ?').bind(id, pos).run();
+      await deleteKeys(env, photoKeys(old));
+      return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+
+    if (method === 'POST') {
+      const body = await readJson(request);
+      const folder = String(body.folder || '');
+      const fm = folder.match(FOLDER_RE);
+      if (!fm || Number(fm[1]) !== id || Number(fm[2]) !== pos) throw new HttpError(400, 'Dossier de photo invalide');
+      const ext = (v) => {
+        if (v == null || v === '') return null;
+        const e = String(v).toLowerCase();
+        if (!EXT_RE.test(e)) throw new HttpError(400, 'Extension invalide');
+        return e;
+      };
+      const origExt = ext(body.original_ext);
+      if (!origExt) throw new HttpError(400, 'Original manquant');
+      const keyOriginal = `${folder}/original.${origExt}`;
+      const webExt = ext(body.web_ext);
+      const thumbExt = ext(body.thumb_ext);
+      const keyWeb = webExt ? `${folder}/web.${webExt}` : keyOriginal;
+      const keyThumb = thumbExt ? `${folder}/thumb.${thumbExt}` : keyWeb;
+
+      for (const k of new Set([keyOriginal, keyWeb, keyThumb])) {
+        if (!(await env.PHOTOS.head(k))) throw new HttpError(400, `Fichier non reçu : ${k}`);
+      }
+
+      const name = body.original_name ? String(body.original_name).slice(0, 300) : null;
+      const size = Number.isFinite(Number(body.original_size)) ? Number(body.original_size) : null;
+      await env.DB.prepare(
+        `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(article_id, position) DO UPDATE SET
+           key_original = excluded.key_original, key_web = excluded.key_web, key_thumb = excluded.key_thumb,
+           original_name = excluded.original_name, original_size = excluded.original_size`
+      ).bind(id, pos, keyOriginal, keyWeb, keyThumb, name, size).run();
+      await env.DB.prepare("UPDATE articles SET updated_at = datetime('now') WHERE id = ?").bind(id).run();
+
+      if (old) {
+        const keep = new Set([keyOriginal, keyWeb, keyThumb]);
+        await deleteKeys(env, photoKeys(old).filter((k) => !keep.has(k)));
+      }
+      return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+  }
+
+  throw new HttpError(404, 'Route d\'administration introuvable');
+}
+
+// ---------- Données ----------
+
+async function listArticles(env, url, { admin }) {
+  const [articles, photos] = await Promise.all([
+    env.DB.prepare('SELECT * FROM articles ORDER BY id DESC').all(),
+    env.DB.prepare('SELECT * FROM photos').all(),
+  ]);
+  const byArticle = new Map();
+  for (const p of photos.results) {
+    if (!byArticle.has(p.article_id)) byArticle.set(p.article_id, []);
+    byArticle.get(p.article_id).push(p);
+  }
+  return articles.results.map((a) => formatArticle(env, url, a, byArticle.get(a.id) || [], admin));
+}
+
+async function getArticle(env, url, id, { admin }) {
+  const a = await env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id).first();
+  if (!a) return null;
+  const { results } = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ?').bind(id).all();
+  return formatArticle(env, url, a, results, admin);
+}
+
+// Format compatible avec l'ancien site (pic_1 … pic_6, front = 'Y' / 'N')
+function formatArticle(env, url, a, photos, admin) {
+  const out = { id: a.id };
+  for (const f of FIELDS) out[f] = a[f] ?? '';
+  out.front = a.front ? 'Y' : 'N';
+  out.created_at = a.created_at;
+  out.updated_at = a.updated_at;
+  if (admin) out.legacy_id = a.legacy_id;
+  const sorted = [...photos].sort((x, y) => x.position - y.position);
+  for (const p of sorted) {
+    out[`pic_${p.position}`] = imageUrl(env, url, p.key_web);
+    out[`thumb_${p.position}`] = imageUrl(env, url, p.key_thumb);
+    if (admin) {
+      out[`original_${p.position}`] = imageUrl(env, url, p.key_original);
+      out[`original_name_${p.position}`] = p.original_name;
+      out[`original_size_${p.position}`] = p.original_size;
+    }
+  }
+  return out;
+}
+
+function imageUrl(env, url, key) {
+  const base = (env.PUBLIC_PHOTOS_URL || `${url.origin}/img`).replace(/\/+$/, '');
+  return `${base}/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+function cleanArticle(body) {
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Données invalides');
+  const out = {};
+  for (const f of FIELDS) {
+    const v = body[f];
+    out[f] = v == null ? null : String(v).trim().slice(0, MAX_FIELD_LENGTH) || null;
+  }
+  out.front = isYes(body.front) ? 1 : 0;
+  return out;
+}
+
+export function isYes(v) {
+  if (v === true || v === 1) return true;
+  return ['y', 'yes', 'oui', 'true', '1', 'vrai'].includes(String(v ?? '').trim().toLowerCase());
+}
+
+async function assertArticle(env, id) {
+  const row = await env.DB.prepare('SELECT id FROM articles WHERE id = ?').bind(id).first();
+  if (!row) throw new HttpError(404, 'Article introuvable');
+}
+
+function photoKeys(p) {
+  return [...new Set([p.key_original, p.key_web, p.key_thumb].filter(Boolean))];
+}
+
+async function deleteKeys(env, keys) {
+  if (keys.length) await env.PHOTOS.delete(keys);
+}
+
+// ---------- Images ----------
+
+async function serveImage(request, env, key) {
+  if (!BLOB_KEY_RE.test(key)) throw new HttpError(404, 'Image introuvable');
+  const object = await env.PHOTOS.get(key, { onlyIf: request.headers });
+  if (!object) throw new HttpError(404, 'Image introuvable');
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);
+  headers.set('ETag', object.httpEtag);
+  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Access-Control-Allow-Origin', '*');
+  if (!('body' in object) || !object.body) return new Response(null, { status: 304, headers });
+  return new Response(request.method === 'HEAD' ? null : object.body, { headers });
+}
+
+// ---------- Utilitaires ----------
+
+async function requireAdmin(request, env) {
+  if (!env.ADMIN_PASSWORD) throw new HttpError(500, 'Le mot de passe administrateur n\'est pas configuré (ADMIN_PASSWORD)');
+  const header = request.headers.get('Authorization') || '';
+  let given = header.startsWith('Bearer ') ? header.slice(7) : '';
+  try { given = decodeURIComponent(given); } catch { /* laisser tel quel */ }
+  if (!given || !(await safeEqual(given, env.ADMIN_PASSWORD))) {
+    throw new HttpError(401, 'Mot de passe incorrect');
+  }
+}
+
+async function safeEqual(a, b) {
+  const enc = new TextEncoder();
+  const [ha, hb] = await Promise.all([a, b].map((s) => crypto.subtle.digest('SHA-256', enc.encode(s))));
+  const x = new Uint8Array(ha);
+  const y = new Uint8Array(hb);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    throw new HttpError(400, 'JSON invalide');
+  }
+}
+
+function publicCors(env) {
+  return {
+    'Access-Control-Allow-Origin': env.ALLOWED_ORIGIN || '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  };
+}
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...headers },
+  });
+}

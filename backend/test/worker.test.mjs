@@ -1,0 +1,222 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+import { makeEnv } from './mocks.mjs';
+
+const BASE = 'https://api.example.test';
+const PWD = 'motdepasse-test';
+
+function call(env, method, path, { json, body, headers = {}, auth = true } = {}) {
+  const h = new Headers(headers);
+  if (auth) h.set('Authorization', 'Bearer ' + encodeURIComponent(auth === true ? PWD : auth));
+  let b = body;
+  if (json !== undefined) { h.set('Content-Type', 'application/json'); b = JSON.stringify(json); }
+  if (b && !h.has('Content-Length')) h.set('Content-Length', String(typeof b === 'string' ? Buffer.byteLength(b) : b.length));
+  return worker.fetch(new Request(BASE + path, { method, headers: h, body: b }), env, {});
+}
+
+async function uploadPhoto(env, id, pos, { web = true, thumb = true, tag = 'aaaa' } = {}) {
+  const folder = `a/${id}/${pos}-${tag}bbbbcccc`;
+  const original = Buffer.from(`ORIGINAL-${id}-${pos}-${tag}`.repeat(50));
+  let r = await call(env, 'PUT', `/api/admin/blobs/${folder}/original.jpg`, { body: original, headers: { 'Content-Type': 'image/jpeg' } });
+  assert.equal(r.status, 201, await r.clone().text());
+  const payload = { folder, original_ext: 'jpg', original_name: 'IMG_0001.jpg', original_size: original.length };
+  if (web) {
+    r = await call(env, 'PUT', `/api/admin/blobs/${folder}/web.webp`, { body: Buffer.from('WEB'), headers: { 'Content-Type': 'image/webp' } });
+    assert.equal(r.status, 201);
+    payload.web_ext = 'webp';
+  }
+  if (thumb) {
+    r = await call(env, 'PUT', `/api/admin/blobs/${folder}/thumb.webp`, { body: Buffer.from('THUMB'), headers: { 'Content-Type': 'image/webp' } });
+    assert.equal(r.status, 201);
+    payload.thumb_ext = 'webp';
+  }
+  r = await call(env, 'POST', `/api/admin/articles/${id}/photos/${pos}`, { json: payload });
+  assert.equal(r.status, 200, await r.clone().text());
+  return { folder, article: (await r.json()).article };
+}
+
+async function createArticle(env, data = {}) {
+  const r = await call(env, 'POST', '/api/admin/articles', { json: { code: 'CDG-001', name: 'Veste', gamme: 'Homme Plus', saison: 'AW1998', front: 'Y', ...data } });
+  assert.equal(r.status, 201, await r.clone().text());
+  return (await r.json()).article;
+}
+
+test('les routes admin exigent le bon mot de passe', async () => {
+  const env = makeEnv();
+  assert.equal((await call(env, 'GET', '/api/admin/check', { auth: false })).status, 401);
+  assert.equal((await call(env, 'GET', '/api/admin/check', { auth: 'mauvais' })).status, 401);
+  assert.equal((await call(env, 'GET', '/api/admin/check')).status, 200);
+  assert.equal((await call(env, 'POST', '/api/admin/articles', { auth: false, json: { name: 'x' } })).status, 401);
+  // Mot de passe avec accents
+  const env2 = makeEnv({ ADMIN_PASSWORD: 'Garçons été 1998' });
+  assert.equal((await call(env2, 'GET', '/api/admin/check', { auth: 'Garçons été 1998' })).status, 200);
+});
+
+test('sans mot de passe configuré, l\'admin est fermée', async () => {
+  const env = makeEnv({ ADMIN_PASSWORD: '' });
+  assert.equal((await call(env, 'GET', '/api/admin/check')).status, 500);
+});
+
+test('créer, lire, modifier un article (format compatible avec le site)', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env, { name: '  Veste <b>laine</b>  ', legacy_id: 'X1' });
+  assert.equal(a.name, 'Veste <b>laine</b>');
+  assert.equal(a.front, 'Y');
+  assert.equal(a.legacy_id, 'X1');
+
+  let r = await call(env, 'GET', '/api/articles', { auth: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Access-Control-Allow-Origin'), '*');
+  const { articles } = await r.json();
+  assert.equal(articles.length, 1);
+  assert.equal(articles[0].code, 'CDG-001');
+  assert.equal(articles[0].legacy_id, undefined, 'legacy_id ne doit pas être public');
+
+  r = await call(env, 'PUT', `/api/admin/articles/${a.id}`, { json: { code: 'CDG-002', name: 'Pantalon', front: false } });
+  const updated = (await r.json()).article;
+  assert.equal(updated.code, 'CDG-002');
+  assert.equal(updated.front, 'N');
+  assert.equal(updated.gamme, '', 'les champs absents sont vidés');
+
+  assert.equal((await call(env, 'GET', `/api/articles/${a.id}`, { auth: false })).status, 200);
+  assert.equal((await call(env, 'GET', '/api/articles/999', { auth: false })).status, 404);
+  assert.equal((await call(env, 'PUT', '/api/admin/articles/999', { json: { name: 'x' } })).status, 404);
+});
+
+test('le doublon de legacy_id est refusé (migration relançable)', async () => {
+  const env = makeEnv();
+  await createArticle(env, { legacy_id: 'L1' });
+  const r = await call(env, 'POST', '/api/admin/articles', { json: { name: 'bis', legacy_id: 'L1' } });
+  assert.equal(r.status, 409);
+});
+
+test('envoi de photo : 3 versions, l\'original n\'est pas exposé publiquement', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const { folder, article } = await uploadPhoto(env, a.id, 1);
+  assert.equal(article.pic_1, `${BASE}/img/${folder}/web.webp`);
+  assert.equal(article.thumb_1, `${BASE}/img/${folder}/thumb.webp`);
+  assert.equal(article.original_1, `${BASE}/img/${folder}/original.jpg`);
+  assert.equal(article.original_name_1, 'IMG_0001.jpg');
+
+  const pub = (await (await call(env, 'GET', '/api/articles', { auth: false })).json()).articles[0];
+  assert.equal(pub.pic_1, article.pic_1);
+  assert.equal(pub.thumb_1, article.thumb_1);
+  assert.equal(pub.original_1, undefined);
+  assert.equal(pub.pic_2, undefined);
+});
+
+test('les images sont servies avec cache et ETag', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const { folder } = await uploadPhoto(env, a.id, 1);
+  let r = await call(env, 'GET', `/img/${folder}/web.webp`, { auth: false });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Content-Type'), 'image/webp');
+  assert.match(r.headers.get('Cache-Control'), /immutable/);
+  assert.equal(await r.text(), 'WEB');
+  const etag = r.headers.get('ETag');
+  r = await call(env, 'GET', `/img/${folder}/web.webp`, { auth: false, headers: { 'If-None-Match': etag } });
+  assert.equal(r.status, 304);
+  assert.equal((await call(env, 'GET', `/img/a/1/1-zzzzzzzz/web.webp`, { auth: false })).status, 404);
+  assert.equal((await call(env, 'GET', `/img/..%2F..%2Fsecret`, { auth: false })).status, 404);
+});
+
+test('PUBLIC_PHOTOS_URL change l\'adresse des images', async () => {
+  const env = makeEnv({ PUBLIC_PHOTOS_URL: 'https://photos.exemple.fr/' });
+  const a = await createArticle(env);
+  const { folder, article } = await uploadPhoto(env, a.id, 2);
+  assert.equal(article.pic_2, `https://photos.exemple.fr/${folder}/web.webp`);
+});
+
+test('les clés de fichiers invalides ou étrangères sont refusées', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const bad = [
+    `/api/admin/blobs/a/${a.id}/7-aaaaaaaa/original.jpg`,           // position hors 1-6
+    `/api/admin/blobs/a/${a.id}/1-aaaaaaaa/original.exe`,           // extension
+    `/api/admin/blobs/a/${a.id}/1-aaaaaaaa/../../x.jpg`,            // traversée
+    `/api/admin/blobs/autre/chose.jpg`,
+  ];
+  for (const p of bad) {
+    const r = await call(env, 'PUT', p, { body: Buffer.from('x') });
+    assert.equal(r.status, 400, p);
+  }
+  const r = await call(env, 'PUT', '/api/admin/blobs/a/999/1-aaaaaaaa/original.jpg', { body: Buffer.from('x') });
+  assert.equal(r.status, 404);
+  assert.equal(env.PHOTOS.map.size, 0);
+});
+
+test('l\'enregistrement d\'une photo vérifie que les fichiers ont bien été reçus', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  let r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1`, { json: { folder: `a/${a.id}/1-aaaaaaaa`, original_ext: 'jpg' } });
+  assert.equal(r.status, 400);
+  // dossier d'un autre article / d'une autre position
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1`, { json: { folder: `a/${a.id}/2-aaaaaaaa`, original_ext: 'jpg' } });
+  assert.equal(r.status, 400);
+});
+
+test('sans versions web, l\'original est utilisé partout', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const { folder, article } = await uploadPhoto(env, a.id, 1, { web: false, thumb: false });
+  assert.equal(article.pic_1, `${BASE}/img/${folder}/original.jpg`);
+  assert.equal(article.thumb_1, article.pic_1);
+});
+
+test('remplacer une photo supprime les anciens fichiers', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const first = await uploadPhoto(env, a.id, 1, { tag: 'aaaa' });
+  assert.equal(env.PHOTOS.map.size, 3);
+  const second = await uploadPhoto(env, a.id, 1, { tag: 'dddd' });
+  assert.equal(env.PHOTOS.map.size, 3);
+  assert.ok(![...env.PHOTOS.map.keys()].some((k) => k.startsWith(first.folder)));
+  assert.ok([...env.PHOTOS.map.keys()].every((k) => k.startsWith(second.folder)));
+});
+
+test('échanger deux photos, y compris avec un emplacement vide', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const p1 = await uploadPhoto(env, a.id, 1, { tag: 'aaaa' });
+  const p2 = await uploadPhoto(env, a.id, 2, { tag: 'dddd' });
+  let r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 1, to: 2 } });
+  let art = (await r.json()).article;
+  assert.equal(art.pic_1, p2.article.pic_2);
+  assert.equal(art.pic_2, p1.article.pic_1);
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 2, to: 3 } });
+  art = (await r.json()).article;
+  assert.equal(art.pic_2, undefined);
+  assert.equal(art.pic_3, p1.article.pic_1);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 1, to: 9 } })).status, 400);
+});
+
+test('supprimer une photo puis l\'article efface tout dans R2', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  await uploadPhoto(env, a.id, 1, { tag: 'aaaa' });
+  await uploadPhoto(env, a.id, 2, { tag: 'dddd' });
+  assert.equal(env.PHOTOS.map.size, 6);
+  let r = await call(env, 'DELETE', `/api/admin/articles/${a.id}/photos/1`);
+  assert.equal(r.status, 200);
+  assert.equal(env.PHOTOS.map.size, 3);
+  assert.equal((await call(env, 'DELETE', `/api/admin/articles/${a.id}/photos/1`)).status, 404);
+  r = await call(env, 'DELETE', `/api/admin/articles/${a.id}`);
+  assert.equal(r.status, 200);
+  assert.equal(env.PHOTOS.map.size, 0);
+  assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM photos').get().n, 0);
+  assert.equal((await (await call(env, 'GET', '/api/articles', { auth: false })).json()).articles.length, 0);
+});
+
+test('la page /admin est servie et / y redirige', async () => {
+  const env = makeEnv();
+  let r = await call(env, 'GET', '/admin', { auth: false });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('Content-Type'), /text\/html/);
+  assert.match(await r.text(), /COMMEdesARCHIVES/);
+  r = await call(env, 'GET', '/', { auth: false });
+  assert.equal(r.status, 302);
+  assert.equal((await call(env, 'GET', '/inconnu', { auth: false })).status, 404);
+});

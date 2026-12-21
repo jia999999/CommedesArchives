@@ -122,11 +122,9 @@
 	</div>
 
     <script>
-        const APPSHEET_CONFIG = {
-            APP_ID: "b3c294e1-c530-4166-baea-cb6da2b1fff5",
-            TABLE_NAME: "BD Comme des Garçons",
-            ACCESS_KEY: "V2-24Cwk-OPyi3-BTjrR-S9t45-SlenX-OKflA-ruzEK-IXwJ4"
-        };
+        // Adresse de l'API COMMEdesARCHIVES (Worker Cloudflare).
+        // À remplacer par l'adresse affichée après « npx wrangler deploy ».
+        const API_URL = 'https://commedesarchives-api.VOTRE-SOUS-DOMAINE.workers.dev';
 
         const container = document.getElementById('container');
         const loading = document.getElementById('loading');
@@ -143,44 +141,10 @@
         window.addEventListener('resize', updateCenter);
         window.addEventListener('orientationchange', updateCenter);
 
-        function convertGoogleDriveUrl(url) {
-            if (!url) return null;
-            
-            if (url.startsWith('http://') || url.startsWith('https://')) {
-                return url;
-            }
-            
-            if (url.match(/^[a-zA-Z0-9_-]{25,}$/)) {
-                return `https://drive.google.com/uc?export=view&id=${url}`;
-            }
-            
-            const fileName = url;
-            const appSheetUrl = `https://www.appsheet.com/template/gettablefileurl?appName=${encodeURIComponent(APPSHEET_CONFIG.APP_ID)}&tableName=${encodeURIComponent(APPSHEET_CONFIG.TABLE_NAME)}&fileName=${encodeURIComponent(fileName)}`;
-            
-            return appSheetUrl;
-        }
 
         async function loadData() {
-            const url = `https://api.appsheet.com/api/v2/apps/${APPSHEET_CONFIG.APP_ID}/tables/${encodeURIComponent(APPSHEET_CONFIG.TABLE_NAME)}/Action`;
-            
-            const requestBody = {
-                "Action": "Find",
-                "Properties": {
-                    "Locale": "fr-FR",
-                    "Timezone": "Europe/Paris"
-                },
-                "Rows": []
-            };
-
             try {
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'ApplicationAccessKey': APPSHEET_CONFIG.ACCESS_KEY,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(requestBody)
-                });
+                const response = await fetch(`${API_URL}/api/articles`);
 
                 if (!response.ok) {
                     throw new Error(`Erreur ${response.status}`);
@@ -188,28 +152,10 @@
 
                 const data = await response.json();
 
-                let rows = [];
-                if (Array.isArray(data)) {
-                    rows = data;
-                } else if (data.Rows && Array.isArray(data.Rows)) {
-                    rows = data.Rows;
-                } else if (data.rows && Array.isArray(data.rows)) {
-                    rows = data.rows;
-                } else if (data.value && Array.isArray(data.value)) {
-                    rows = data.value;
-                }
+                const rows = Array.isArray(data.articles) ? data.articles : [];
 
                 if (rows.length > 0) {
-                    // Convertir toutes les URLs d'images
-                    products = rows.map(product => ({
-                        ...product,
-                        pic_1: convertGoogleDriveUrl(product.pic_1 || product.Pic_1),
-                        pic_2: convertGoogleDriveUrl(product.pic_2 || product.Pic_2),
-                        pic_3: convertGoogleDriveUrl(product.pic_3 || product.Pic_3),
-                        pic_4: convertGoogleDriveUrl(product.pic_4 || product.Pic_4),
-                        pic_5: convertGoogleDriveUrl(product.pic_5 || product.Pic_5),
-                        pic_6: convertGoogleDriveUrl(product.pic_6 || product.Pic_6)
-                    }));
+                    products = rows;
                     
                     console.log(`${products.length} produits chargés`);
                     loading.style.display = 'none';
@@ -235,8 +181,10 @@
                 // Vérifier si front est Y (AppSheet Yes/No format retourne Y/N)
                 const isFront = product.front === 'Y' || product.Front === 'Y';
                 
-                if (isFront && product.pic_1) {
-                    allImages.push(product.pic_1);
+                // Miniature légère pour l'animation (la grande version reste pour le catalogue)
+                const image = product.thumb_1 || product.pic_1;
+                if (isFront && image) {
+                    allImages.push(image);
                 }
             });
 

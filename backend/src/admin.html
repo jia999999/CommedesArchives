@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Administration — COMMEdesARCHIVES</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #fafafa; color: #111; -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .hidden { display: none !important; }
+
+  header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 20px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 15px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; flex: 1; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+  .btn { border: 1px solid #111; background: #111; color: #fff; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btn.ghost { background: #fff; color: #111; }
+  .btn.danger { background: #fff; color: #b00020; border-color: #b00020; }
+  .btn.small { padding: 5px 10px; font-size: 13px; }
+
+  .card { background: #fff; border: 1px solid #e5e5e5; border-radius: 10px; padding: 20px; }
+  #login { max-width: 360px; margin: 12vh auto 0; }
+  #login h2 { font-size: 18px; margin-bottom: 16px; }
+  label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: #666; margin-bottom: 5px; }
+  input[type=text], input[type=password], input[type=search], textarea { width: 100%; padding: 10px 12px; border: 1px solid #d5d5d5; border-radius: 6px; background: #fff; font-size: 15px; }
+  input:focus, textarea:focus { outline: 2px solid #111; outline-offset: -1px; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #333; text-transform: none; letter-spacing: 0; }
+  .error { color: #b00020; font-size: 14px; margin-top: 10px; }
+
+  .toolbar { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .toolbar input { flex: 1; min-width: 200px; }
+  .count { font-size: 13px; color: #666; margin-bottom: 10px; }
+  .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .item { background: #fff; border: 1px solid #e5e5e5; border-radius: 8px; overflow: hidden; cursor: pointer; transition: border-color .15s; }
+  .item:hover { border-color: #111; }
+  .item .ph { aspect-ratio: 4/5; background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #aaa; font-size: 12px; }
+  .item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .item .meta { padding: 8px 10px; font-size: 13px; }
+  .item .code { font-size: 11px; color: #888; letter-spacing: .05em; }
+  .item .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { display: inline-block; font-size: 10px; background: #111; color: #fff; border-radius: 3px; padding: 1px 5px; margin-left: 4px; vertical-align: middle; }
+
+  .form-head { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+  .form-head h2 { font-size: 18px; flex: 1; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+  .field.wide { grid-column: 1 / -1; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; margin: 26px 0 12px; }
+
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .slot { border: 1px dashed #c8c8c8; border-radius: 8px; background: #fff; overflow: hidden; display: flex; flex-direction: column; }
+  .slot.filled { border-style: solid; border-color: #e5e5e5; }
+  .slot .pic { aspect-ratio: 4/5; background: #f5f5f5; display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; color: #999; font-size: 13px; text-align: center; padding: 6px; }
+  .slot .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .slot .pos { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; border-radius: 3px; padding: 1px 6px; z-index: 1; }
+  .slot .acts { display: flex; gap: 4px; padding: 6px; justify-content: center; flex-wrap: wrap; }
+  .slot .info { font-size: 11px; color: #888; padding: 0 8px 6px; text-align: center; word-break: break-all; }
+  .slot .progress { position: absolute; inset: 0; background: rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; font-size: 13px; color: #111; z-index: 2; padding: 10px; }
+
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 14px; z-index: 100; max-width: 90vw; }
+  .toast.err { background: #b00020; }
+  .hint { font-size: 13px; color: #777; margin-top: 8px; }
+  @media (max-width: 600px) { main { padding: 12px; } .card { padding: 14px; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>COMMEdesARCHIVES · Admin</h1>
+  <button class="btn ghost small hidden" id="logoutBtn">Se déconnecter</button>
+</header>
+
+<main>
+  <!-- Connexion -->
+  <form class="card hidden" id="login">
+    <h2>Connexion</h2>
+    <label for="pwd">Mot de passe</label>
+    <input type="password" id="pwd" autocomplete="current-password" required>
+    <p style="margin:12px 0"><label class="check"><input type="checkbox" id="remember"> Rester connecté sur cet appareil</label></p>
+    <button class="btn" type="submit" style="width:100%">Se connecter</button>
+    <p class="error hidden" id="loginError"></p>
+  </form>
+
+  <!-- Liste -->
+  <section class="hidden" id="listView">
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Rechercher (code, nom, gamme, couleur…)">
+      <button class="btn" id="newBtn">+ Nouvel article</button>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="list" id="list"></div>
+  </section>
+
+  <!-- Formulaire -->
+  <section class="card hidden" id="editView">
+    <div class="form-head">
+      <button class="btn ghost small" id="backBtn">← Retour</button>
+      <h2 id="editTitle">Nouvel article</h2>
+      <button class="btn danger small hidden" id="deleteBtn">Supprimer</button>
+    </div>
+
+    <form id="articleForm" autocomplete="off">
+      <div class="grid">
+        <div class="field"><label for="f_code">Code</label><input type="text" id="f_code" name="code"></div>
+        <div class="field"><label for="f_name">Nom</label><input type="text" id="f_name" name="name"></div>
+        <div class="field"><label for="f_gamme">Gamme</label><input type="text" id="f_gamme" name="gamme" list="dl_gamme"></div>
+        <div class="field"><label for="f_saison">Saison</label><input type="text" id="f_saison" name="saison" list="dl_saison"></div>
+        <div class="field"><label for="f_type">Type</label><input type="text" id="f_type" name="type" list="dl_type"></div>
+        <div class="field"><label for="f_num">Numéro</label><input type="text" id="f_num" name="num"></div>
+        <div class="field"><label for="f_collab">Collaboration</label><input type="text" id="f_collab" name="collab" list="dl_collab"></div>
+        <div class="field"><label for="f_material">Matériau</label><input type="text" id="f_material" name="material" list="dl_material"></div>
+        <div class="field"><label for="f_color">Couleur</label><input type="text" id="f_color" name="color" list="dl_color"></div>
+        <div class="field"><label for="f_ad">AD</label><input type="text" id="f_ad" name="ad"></div>
+        <div class="field wide"><label for="f_ocr">OCR</label><textarea id="f_ocr" name="ocr" rows="3"></textarea></div>
+        <div class="field wide"><label class="check"><input type="checkbox" id="f_front" name="front"> Afficher sur la page d'accueil</label></div>
+      </div>
+      <div style="margin-top:18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
+        <button class="btn" type="submit" id="saveBtn">Enregistrer</button>
+        <span class="hint" id="saveState"></span>
+      </div>
+    </form>
+
+    <h3>Photos</h3>
+    <p class="hint" style="margin:-4px 0 12px">La photo 1 est la photo principale. L'original est conservé en pleine qualité ; le site affiche une version optimisée.</p>
+    <div class="slots" id="slots"></div>
+    <div style="margin-top:12px">
+      <button class="btn ghost small" id="multiBtn">Ajouter plusieurs photos…</button>
+    </div>
+    <input type="file" id="fileInput" accept="image/*" class="hidden">
+    <input type="file" id="multiInput" accept="image/*" multiple class="hidden">
+  </section>
+
+  <datalist id="dl_gamme"></datalist><datalist id="dl_saison"></datalist><datalist id="dl_type"></datalist>
+  <datalist id="dl_collab"></datalist><datalist id="dl_material"></datalist><datalist id="dl_color"></datalist>
+</main>
+
+<script>
+(() => {
+  const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
+  const SUGGEST = ['gamme', 'saison', 'type', 'collab', 'material', 'color'];
+  const WEB_MAX = 2000, WEB_QUALITY = 0.88;
+  const THUMB_MAX = 700, THUMB_QUALITY = 0.82;
+  const $ = (id) => document.getElementById(id);
+
+  let password = sessionStorage.getItem('cda_pwd') || localStorage.getItem('cda_pwd') || '';
+  let articles = [];
+  let current = null;       // article en cours d'édition (null = nouveau)
+  let dirty = false;
+  let busySlots = new Set();
+  let targetSlot = null;
+
+  // ---------- Utilitaires ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function toast(msg, isErr = false) {
+    const t = document.createElement('div');
+    t.className = 'toast' + (isErr ? ' err' : '');
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), isErr ? 6000 : 2500);
+  }
+
+  async function api(path, opts = {}) {
+    const headers = { Authorization: 'Bearer ' + encodeURIComponent(password), ...(opts.headers || {}) };
+    if (opts.json !== undefined) { headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(opts.json); }
+    const { login, json, ...fetchOpts } = opts;
+    const res = await fetch(path, { ...fetchOpts, headers });
+    let data = null;
+    try { data = await res.json(); } catch { /* vide */ }
+    if (res.status === 401) {
+      if (opts.login) throw new Error('Mot de passe incorrect');
+      logout();
+      throw new Error('Session expirée, reconnecte-toi');
+    }
+    if (!res.ok) throw new Error((data && data.error) || ('Erreur ' + res.status));
+    return data;
+  }
+
+  function show(view) {
+    for (const id of ['login', 'listView', 'editView']) $(id).classList.toggle('hidden', id !== view);
+    $('logoutBtn').classList.toggle('hidden', view === 'login');
+    window.scrollTo(0, 0);
+  }
+
+  // ---------- Connexion ----------
+  $('login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    password = $('pwd').value;
+    $('loginError').classList.add('hidden');
+    try {
+      await api('/api/admin/check', { login: true });
+      (($('remember').checked) ? localStorage : sessionStorage).setItem('cda_pwd', password);
+      $('pwd').value = '';
+      await loadList();
+    } catch (err) {
+      $('loginError').textContent = err.message;
+      $('loginError').classList.remove('hidden');
+    }
+  });
+
+  function logout() {
+    password = '';
+    sessionStorage.removeItem('cda_pwd');
+    localStorage.removeItem('cda_pwd');
+    show('login');
+  }
+  $('logoutBtn').addEventListener('click', logout);
+
+  // ---------- Liste ----------
+  async function loadList() {
+    const data = await api('/api/admin/articles');
+    articles = data.articles;
+    fillSuggestions();
+    renderList();
+    show('listView');
+  }
+
+  function fillSuggestions() {
+    for (const f of SUGGEST) {
+      const values = [...new Set(articles.map((a) => a[f]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+      $('dl_' + f).innerHTML = values.map((v) => `<option value="${esc(v)}">`).join('');
+    }
+  }
+
+  function renderList() {
+    const q = $('search').value.trim().toLowerCase();
+    const shown = !q ? articles : articles.filter((a) => FIELDS.some((f) => String(a[f] || '').toLowerCase().includes(q)));
+    $('count').textContent = `${shown.length} article${shown.length > 1 ? 's' : ''}` + (q ? ` sur ${articles.length}` : '');
+    $('list').innerHTML = shown.map((a) => `
+      <div class="item" data-id="${a.id}">
+        <div class="ph">${a.thumb_1 ? `<img src="${esc(a.thumb_1)}" alt="" loading="lazy">` : 'Pas de photo'}</div>
+        <div class="meta">
+          <div class="code">${esc(a.code || '—')}${a.front === 'Y' ? '<span class="badge">ACCUEIL</span>' : ''}</div>
+          <div class="name">${esc(a.name || 'Sans nom')}</div>
+        </div>
+      </div>`).join('');
+  }
+  $('search').addEventListener('input', renderList);
+  $('list').addEventListener('click', (e) => {
+    const item = e.target.closest('.item');
+    if (item) openEditor(articles.find((a) => String(a.id) === item.dataset.id));
+  });
+  $('newBtn').addEventListener('click', () => openEditor(null));
+
+  // ---------- Formulaire ----------
+  function openEditor(article) {
+    current = article;
+    dirty = false;
+    $('editTitle').textContent = article ? (article.name || article.code || 'Article #' + article.id) : 'Nouvel article';
+    $('deleteBtn').classList.toggle('hidden', !article);
+    for (const f of FIELDS) $('f_' + f).value = article ? (article[f] || '') : '';
+    $('f_front').checked = article ? article.front === 'Y' : false;
+    $('saveState').textContent = '';
+    renderSlots();
+    show('editView');
+  }
+
+  $('articleForm').addEventListener('input', () => { dirty = true; $('saveState').textContent = 'Modifications non enregistrées'; });
+
+  function formData() {
+    const data = {};
+    for (const f of FIELDS) data[f] = $('f_' + f).value;
+    data.front = $('f_front').checked;
+    return data;
+  }
+
+  async function save() {
+    const data = formData();
+    if (!current && !FIELDS.some((f) => data[f].trim())) throw new Error('Remplis au moins un champ (code ou nom par exemple)');
+    $('saveBtn').disabled = true;
+    try {
+      const res = current
+        ? await api('/api/admin/articles/' + current.id, { method: 'PUT', json: data })
+        : await api('/api/admin/articles', { method: 'POST', json: data });
+      setCurrent(res.article);
+      dirty = false;
+      $('saveState').textContent = 'Enregistré ✓';
+      $('deleteBtn').classList.remove('hidden');
+      $('editTitle').textContent = current.name || current.code || 'Article #' + current.id;
+    } finally {
+      $('saveBtn').disabled = false;
+    }
+  }
+
+  function setCurrent(article) {
+    current = article;
+    const i = articles.findIndex((a) => a.id === article.id);
+    if (i >= 0) articles[i] = article; else articles.unshift(article);
+  }
+
+  $('articleForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try { await save(); toast('Article enregistré'); } catch (err) { toast(err.message, true); }
+  });
+
+  $('backBtn').addEventListener('click', () => {
+    if (busySlots.size) return toast('Patiente, des photos sont en cours d\'envoi', true);
+    if (dirty && !confirm('Quitter sans enregistrer les modifications ?')) return;
+    fillSuggestions();
+    renderList();
+    show('listView');
+  });
+
+  $('deleteBtn').addEventListener('click', async () => {
+    if (!current) return;
+    if (!confirm(`Supprimer définitivement « ${current.name || current.code || 'cet article'} » et toutes ses photos ? Cette action est irréversible.`)) return;
+    try {
+      await api('/api/admin/articles/' + current.id, { method: 'DELETE' });
+      articles = articles.filter((a) => a.id !== current.id);
+      toast('Article supprimé');
+      renderList();
+      show('listView');
+    } catch (err) { toast(err.message, true); }
+  });
+
+  // ---------- Photos ----------
+  function renderSlots() {
+    const html = [];
+    for (let pos = 1; pos <= 6; pos++) {
+      const thumb = current && current['thumb_' + pos];
+      const busy = busySlots.has(pos);
+      const name = current && current['original_name_' + pos];
+      const size = current && current['original_size_' + pos];
+      html.push(`
+        <div class="slot ${thumb ? 'filled' : ''}" data-pos="${pos}">
+          <div class="pic" data-act="pick">
+            <span class="pos">${pos}</span>
+            ${thumb ? `<img src="${esc(thumb)}" alt="">` : '+ Ajouter'}
+            ${busy ? `<div class="progress" id="prog_${pos}">Préparation…</div>` : ''}
+          </div>
+          ${thumb ? `
+            <div class="acts">
+              <button class="btn ghost small" data-act="left" ${pos === 1 ? 'disabled' : ''} title="Déplacer à gauche">←</button>
+              <a class="btn ghost small" href="${esc(current['original_' + pos])}" target="_blank" rel="noopener" title="Ouvrir l'original">Original</a>
+              <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer à droite">→</button>
+              <button class="btn danger small" data-act="del" title="Supprimer">✕</button>
+            </div>
+            <div class="info">${esc(name || '')}${size ? ' · ' + (size / 1048576).toFixed(1) + ' Mo' : ''}</div>` : ''}
+        </div>`);
+    }
+    $('slots').innerHTML = html.join('');
+  }
+
+  $('slots').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const pos = Number(btn.closest('.slot').dataset.pos);
+    const act = btn.dataset.act;
+    if (busySlots.has(pos)) return;
+    if (act === 'pick') { targetSlot = pos; $('fileInput').value = ''; $('fileInput').click(); return; }
+    if (!current) return;
+    try {
+      if (act === 'del') {
+        if (!confirm(`Supprimer la photo ${pos} ? Cette action est irréversible.`)) return;
+        setCurrent((await api(`/api/admin/articles/${current.id}/photos/${pos}`, { method: 'DELETE' })).article);
+      } else if (act === 'left' || act === 'right') {
+        const to = act === 'left' ? pos - 1 : pos + 1;
+        if (busySlots.has(to)) return;
+        setCurrent((await api(`/api/admin/articles/${current.id}/photos/swap`, { method: 'POST', json: { from: pos, to } })).article);
+      }
+      renderSlots();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $('fileInput').addEventListener('change', () => {
+    const file = $('fileInput').files[0];
+    if (file && targetSlot) uploadPhoto(targetSlot, file);
+  });
+
+  $('multiBtn').addEventListener('click', () => { $('multiInput').value = ''; $('multiInput').click(); });
+  $('multiInput').addEventListener('change', async () => {
+    const files = [...$('multiInput').files];
+    const free = [];
+    for (let p = 1; p <= 6; p++) if (!(current && current['thumb_' + p]) && !busySlots.has(p)) free.push(p);
+    if (files.length > free.length) toast(`Seulement ${free.length} emplacement(s) libre(s) : les photos en trop sont ignorées`, true);
+    for (let i = 0; i < Math.min(files.length, free.length); i++) await uploadPhoto(free[i], files[i]);
+  });
+
+  function setProgress(pos, text) {
+    const el = $('prog_' + pos);
+    if (el) el.textContent = text;
+  }
+
+  async function uploadPhoto(pos, file) {
+    if (!file.type.startsWith('image/') && !/\.(heic|heif|tiff?)$/i.test(file.name)) return toast('Ce fichier n\'est pas une image', true);
+    if (file.size > 95 * 1024 * 1024) return toast('Image trop lourde (95 Mo maximum)', true);
+    try {
+      // L'article doit exister avant d'y attacher des photos
+      if (!current || dirty) await save();
+    } catch (err) { return toast(err.message, true); }
+
+    busySlots.add(pos);
+    renderSlots();
+    const id = current.id;
+    try {
+      const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      const folder = `a/${id}/${pos}-${rand}`;
+      const origExt = extensionFor(file);
+
+      setProgress(pos, 'Création des versions web…');
+      let web = null, thumb = null;
+      try {
+        web = await resize(file, WEB_MAX, WEB_QUALITY);
+        thumb = await resize(file, THUMB_MAX, THUMB_QUALITY);
+      } catch (err) {
+        console.warn('Redimensionnement impossible, seul l\'original sera utilisé', err);
+        toast('Ce navigateur ne sait pas lire ce format : l\'original sera affiché tel quel', true);
+      }
+
+      setProgress(pos, `Envoi de l'original (${(file.size / 1048576).toFixed(1)} Mo)…`);
+      await putBlob(`${folder}/original.${origExt}`, file, mimeFor(origExt, file));
+      const body = { folder, original_ext: origExt, original_name: file.name, original_size: file.size };
+      if (web) {
+        setProgress(pos, 'Envoi de la version web…');
+        body.web_ext = web.ext;
+        await putBlob(`${folder}/web.${web.ext}`, web.blob, web.blob.type);
+      }
+      if (thumb) {
+        body.thumb_ext = thumb.ext;
+        await putBlob(`${folder}/thumb.${thumb.ext}`, thumb.blob, thumb.blob.type);
+      }
+      setProgress(pos, 'Enregistrement…');
+      const res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
+      if (current && current.id === id) setCurrent(res.article);
+      toast(`Photo ${pos} enregistrée`);
+    } catch (err) {
+      toast(`Photo ${pos} : ${err.message}`, true);
+    } finally {
+      busySlots.delete(pos);
+      if (current && current.id === id) renderSlots();
+    }
+  }
+
+  async function putBlob(key, blob, type) {
+    const res = await fetch('/api/admin/blobs/' + key.split('/').map(encodeURIComponent).join('/'), {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + encodeURIComponent(password), 'Content-Type': type || 'application/octet-stream' },
+      body: blob,
+    });
+    if (!res.ok) {
+      let msg = 'Erreur ' + res.status;
+      try { msg = (await res.json()).error || msg; } catch { /* vide */ }
+      throw new Error(msg);
+    }
+  }
+
+  function extensionFor(file) {
+    const fromName = (file.name.split('.').pop() || '').toLowerCase();
+    if (/^(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/.test(fromName)) return fromName;
+    const fromType = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/heic': 'heic', 'image/heif': 'heif', 'image/tiff': 'tif' }[file.type];
+    return fromType || 'jpg';
+  }
+
+  function mimeFor(ext, file) {
+    return file.type || ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff' }[ext]);
+  }
+
+  // Crée une version réduite (WebP si le navigateur sait l'encoder, sinon JPEG)
+  async function resize(file, maxSide, quality) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    try {
+      let w = bitmap.width, h = bitmap.height;
+      const scale = Math.min(1, maxSide / Math.max(w, h));
+      const tw = Math.max(1, Math.round(w * scale)), th = Math.max(1, Math.round(h * scale));
+      // Réduction par paliers successifs (÷2) pour une image plus nette
+      let source = bitmap;
+      while (w / 2 >= tw * 1.5) {
+        w = Math.round(w / 2); h = Math.round(h / 2);
+        const step = document.createElement('canvas');
+        step.width = w; step.height = h;
+        const sctx = step.getContext('2d');
+        sctx.imageSmoothingQuality = 'high';
+        sctx.drawImage(source, 0, 0, w, h);
+        source = step;
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = tw; canvas.height = th;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(source, 0, 0, tw, th);
+      let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
+      if (blob && blob.type === 'image/webp') return { blob, ext: 'webp' };
+      blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
+      if (!blob) throw new Error('Encodage impossible');
+      return { blob, ext: 'jpg' };
+    } finally {
+      bitmap.close && bitmap.close();
+    }
+  }
+
+  window.addEventListener('beforeunload', (e) => {
+    if (busySlots.size || dirty) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- Démarrage ----------
+  if (password) {
+    api('/api/admin/check').then(loadList).catch(() => show('login'));
+  } else {
+    show('login');
+  }
+})();
+</script>
+</body>
+</html>

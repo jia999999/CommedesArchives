@@ -651,54 +651,21 @@
     </div>
 
     <script>
-        const APPSHEET_CONFIG = {
-            APP_ID: "b3c294e1-c530-4166-baea-cb6da2b1fff5",
-            TABLE_NAME: "BD Comme des Garçons",
-            ACCESS_KEY: "V2-24Cwk-OPyi3-BTjrR-S9t45-SlenX-OKflA-ruzEK-IXwJ4"
-        };
+        // Adresse de l'API COMMEdesARCHIVES (Worker Cloudflare).
+        // À remplacer par l'adresse affichée après « npx wrangler deploy ».
+        const API_URL = 'https://commedesarchives-api.VOTRE-SOUS-DOMAINE.workers.dev';
 
         let products = [];
         let filteredProducts = [];
+
+        // Échappe le texte avant de l'insérer dans la page
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
         let currentMainImage = null;
 
-        function convertGoogleDriveUrl(url) {
-            if (!url) return 'https://via.placeholder.com/250x300/f5f5f5/666?text=No+Image';
-
-            if (url.startsWith('http://') || url.startsWith('https://')) {
-                return url;
-            }
-
-            if (url.match(/^[a-zA-Z0-9_-]{25,}$/)) {
-                return `https://drive.google.com/uc?export=view&id=${url}`;
-            }
-
-            const fileName = url;
-            const appSheetUrl = `https://www.appsheet.com/template/gettablefileurl?appName=${encodeURIComponent(APPSHEET_CONFIG.APP_ID)}&tableName=${encodeURIComponent(APPSHEET_CONFIG.TABLE_NAME)}&fileName=${encodeURIComponent(fileName)}`;
-
-            return appSheetUrl;
-        }
 
         async function loadData() {
-            const url = `https://api.appsheet.com/api/v2/apps/${APPSHEET_CONFIG.APP_ID}/tables/${encodeURIComponent(APPSHEET_CONFIG.TABLE_NAME)}/Action`;
-            
-            const requestBody = {
-                "Action": "Find",
-                "Properties": {
-                    "Locale": "fr-FR",
-                    "Timezone": "Europe/Paris"
-                },
-                "Rows": []
-            };
-
             try {
-                const response = await fetch(url, {
-                    method: 'POST',
-                    headers: {
-                        'ApplicationAccessKey': APPSHEET_CONFIG.ACCESS_KEY,
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(requestBody)
-                });
+                const response = await fetch(`${API_URL}/api/articles`);
 
                 if (!response.ok) {
                     throw new Error(`Erreur ${response.status}`);
@@ -706,27 +673,10 @@
 
                 const data = await response.json();
 
-                let rows = [];
-                if (Array.isArray(data)) {
-                    rows = data;
-                } else if (data.Rows && Array.isArray(data.Rows)) {
-                    rows = data.Rows;
-                } else if (data.rows && Array.isArray(data.rows)) {
-                    rows = data.rows;
-                } else if (data.value && Array.isArray(data.value)) {
-                    rows = data.value;
-                }
+                const rows = Array.isArray(data.articles) ? data.articles : [];
 
                 if (rows.length > 0) {
-                    products = rows.map(product => ({
-                        ...product,
-                        pic_1: convertGoogleDriveUrl(product.pic_1 || product.Pic_1),
-                        pic_2: convertGoogleDriveUrl(product.pic_2 || product.Pic_2),
-                        pic_3: convertGoogleDriveUrl(product.pic_3 || product.Pic_3),
-                        pic_4: convertGoogleDriveUrl(product.pic_4 || product.Pic_4),
-                        pic_5: convertGoogleDriveUrl(product.pic_5 || product.Pic_5),
-                        pic_6: convertGoogleDriveUrl(product.pic_6 || product.Pic_6)
-                    }));
+                    products = rows;
                     
                     filteredProducts = [...products];
                     displayProducts();
@@ -758,22 +708,22 @@
             noProducts.style.display = 'none';
             grid.innerHTML = filteredProducts.map(product => {
                 const productId = product.id || product._RowNumber || product.code || Math.random().toString(36);
-                const imageUrl = product.pic_1 || product.Pic_1 || 'https://via.placeholder.com/250x300/f5f5f5/666?text=No+Image';
+                const imageUrl = product.thumb_1 || product.pic_1 || 'https://via.placeholder.com/250x300/f5f5f5/666?text=No+Image';
                 const name = product.name || product.Name || 'Produit sans nom';
                 
                 return `
-                    <div class="product-card" onclick="showProduct('${productId}')">
+                    <div class="product-card" onclick="showProduct('${esc(productId)}')">
                         <img class="product-image" 
-                             src="${imageUrl}" 
-                             alt="${name}"
+                             src="${esc(imageUrl)}" 
+                             alt="${esc(name)}"
                              onerror="this.src='https://via.placeholder.com/250x300/f5f5f5/666?text=Image+indisponible'"
                              loading="lazy">
                         <div class="product-info">
-                            <div class="product-code">${product.code || product.Code || 'N/A'}</div>
-                            <div class="product-name">${name}</div>
+                            <div class="product-code">${esc(product.code || product.Code || 'N/A')}</div>
+                            <div class="product-name">${esc(name)}</div>
                             <div class="product-tags">
-                                ${product.gamme || product.Gamme ? `<span class="product-tag">${product.gamme || product.Gamme}</span>` : ''}
-                                ${product.color || product.Color ? `<span class="product-tag">${product.color || product.Color}</span>` : ''}
+                                ${product.gamme || product.Gamme ? `<span class="product-tag">${esc(product.gamme || product.Gamme)}</span>` : ''}
+                                ${product.color || product.Color ? `<span class="product-tag">${esc(product.color || product.Color)}</span>` : ''}
                             </div>
                         </div>
                     </div>
@@ -792,7 +742,7 @@
 
             document.querySelectorAll('.modal-gallery img').forEach(img => {
                 img.classList.remove('active');
-                if (img.src === src) {
+                if (img.dataset.full === src) {
                     img.classList.add('active');
                 }
             });
@@ -820,18 +770,15 @@
             mainImage.src = currentMainImage;
             mainImage.style.opacity = '1';
 
-            const pics = [
-                product.pic_1 || product.Pic_1,
-                product.pic_2 || product.Pic_2,
-                product.pic_3 || product.Pic_3,
-                product.pic_4 || product.Pic_4,
-                product.pic_5 || product.Pic_5,
-                product.pic_6 || product.Pic_6
-            ].filter(pic => pic && pic !== 'https://via.placeholder.com/250x300/f5f5f5/666?text=No+Image');
+            // Grande version pour l'image principale, miniature pour la galerie
+            const pics = [1, 2, 3, 4, 5, 6]
+                .map(n => ({ full: product['pic_' + n], thumb: product['thumb_' + n] || product['pic_' + n] }))
+                .filter(pic => pic.full);
             
             gallery.innerHTML = pics.map((pic, index) => 
-                `<img src="${pic}" 
-                      onclick="changeMainImage('${pic}')" 
+                `<img src="${esc(pic.thumb)}" 
+                      data-full="${esc(pic.full)}"
+                      onclick="changeMainImage(this.dataset.full)" 
                       class="${index === 0 ? 'active' : ''}"
                       loading="lazy" 
                       onerror="this.style.display='none'">`
@@ -851,20 +798,20 @@
 
             info.innerHTML = `
                 <div class="modal-header">
-                    <h2>${getName(product)}</h2>
-                    <div class="modal-code">${getCode(product)}</div>
+                    <h2>${esc(getName(product))}</h2>
+                    <div class="modal-code">${esc(getCode(product))}</div>
                 </div>
                 
                 <div class="info-grid">
-                    ${getGamme(product) ? `<div class="info-item"><strong>Gamme</strong><span>${getGamme(product)}</span></div>` : ''}
-                    ${getSaison(product) ? `<div class="info-item"><strong>Saison</strong><span>${getSaison(product)}</span></div>` : ''}
-                    ${getType(product) ? `<div class="info-item"><strong>Type</strong><span>${getType(product)}</span></div>` : ''}
-                    ${getNum(product) ? `<div class="info-item"><strong>Numéro</strong><span>${getNum(product)}</span></div>` : ''}
-                    ${getCollab(product) ? `<div class="info-item"><strong>Collaboration</strong><span>${getCollab(product)}</span></div>` : ''}
-                    ${getMaterial(product) ? `<div class="info-item"><strong>Matériau</strong><span>${getMaterial(product)}</span></div>` : ''}
-                    ${getColor(product) ? `<div class="info-item"><strong>Couleur</strong><span>${getColor(product)}</span></div>` : ''}
-                    ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${getAd(product)}</span></div>` : ''}
-                    ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${getOcr(product)}</span></div>` : ''}
+                    ${getGamme(product) ? `<div class="info-item"><strong>Gamme</strong><span>${esc(getGamme(product))}</span></div>` : ''}
+                    ${getSaison(product) ? `<div class="info-item"><strong>Saison</strong><span>${esc(getSaison(product))}</span></div>` : ''}
+                    ${getType(product) ? `<div class="info-item"><strong>Type</strong><span>${esc(getType(product))}</span></div>` : ''}
+                    ${getNum(product) ? `<div class="info-item"><strong>Numéro</strong><span>${esc(getNum(product))}</span></div>` : ''}
+                    ${getCollab(product) ? `<div class="info-item"><strong>Collaboration</strong><span>${esc(getCollab(product))}</span></div>` : ''}
+                    ${getMaterial(product) ? `<div class="info-item"><strong>Matériau</strong><span>${esc(getMaterial(product))}</span></div>` : ''}
+                    ${getColor(product) ? `<div class="info-item"><strong>Couleur</strong><span>${esc(getColor(product))}</span></div>` : ''}
+                    ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${esc(getAd(product))}</span></div>` : ''}
+                    ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${esc(getOcr(product))}</span></div>` : ''}
                 </div>
             `;
 
@@ -888,15 +835,15 @@
 
             document.getElementById('gammeFilter').innerHTML = 
                 '<option value="">Toutes les gammes</option>' +
-                gammes.map(g => `<option value="${g}">${g}</option>`).join('');
+                gammes.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
 
             document.getElementById('saisonFilter').innerHTML = 
                 '<option value="">Toutes les saisons</option>' +
-                saisons.map(s => `<option value="${s}">${s}</option>`).join('');
+                saisons.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
 
             document.getElementById('typeFilter').innerHTML = 
                 '<option value="">Tous les types</option>' +
-                types.map(t => `<option value="${t}">${t}</option>`).join('');
+                types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
             
             applyURLFilters();
         }
