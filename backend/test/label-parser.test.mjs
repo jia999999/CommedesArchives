@@ -43,18 +43,16 @@ test('déduction gamme / saison / type comme dans AppSheet', () => {
   assert.ok(same / total > 0.95, `${same}/${total}`);
 });
 
-test('composition lue sur les étiquettes (japonais / anglais → français)', () => {
-  assert.equal(parseComposition('品質\n毛90%\nナイロン 10%'), 'Laine 90 %, Nylon 10 %');
-  assert.equal(parseComposition('品質\n表地\n毛 100%\n裏地\nキュプラ 100%'), 'Laine 100 % · Doublure : Cupro 100 %');
-  assert.equal(parseComposition('40% POLYESTER\n30%\nCOTTON\n30% ACRYLIC\nFABRIQUE AU JAPON\n40% POLYESTER\n30%\nCOTON'), 'Polyester 40 %, Coton 30 %, Acrylique 30 %');
-  assert.equal(parseComposition('100%\n綿\nサイズ'), 'Coton 100 %');
-  assert.equal(parseComposition('糖 100%'), 'Coton 100 %', '綿 mal lu par l\'OCR');
+test('composition lue sur les étiquettes (japonais / anglais → anglais)', () => {
+  assert.equal(parseComposition('品質\n毛90%\nナイロン 10%'), 'Wool 90%, Nylon 10%');
+  assert.equal(parseComposition('品質\n表地\n毛 100%\n裏地\nキュプラ 100%'), 'Wool 100% · Lining: Cupro 100%');
+  assert.equal(parseComposition('40% POLYESTER\n30%\nCOTTON\n30% ACRYLIC\nFABRIQUE AU JAPON\n40% POLYESTER\n30%\nCOTON'), 'Polyester 40%, Cotton 30%, Acrylic 30%');
+  assert.equal(parseComposition('100%\n綿\nサイズ'), 'Cotton 100%');
+  assert.equal(parseComposition('糖 100%'), 'Cotton 100%', '綿 mal lu par l\'OCR');
   assert.equal(parseComposition('この製品は毛羽立ちやすい'), '', '« 毛羽 » (bouloches) n\'est pas de la laine');
-  assert.equal(parseComposition('表地 ポリエステル100%\n中わた ダウン90% フェザー10%\n牛革使用'), 'Polyester 100 % · Garnissage : Duvet 90 %, Plume 10 % · Cuir de vache');
+  assert.equal(parseComposition('表地 ポリエステル100%\n中わた ダウン90% フェザー10%\n牛革使用'), 'Polyester 100% · Padding: Down 90%, Feather 10% · Cowhide leather');
   assert.equal(parseComposition(''), '');
-  // sur les 60 vraies étiquettes
   const found = rows.filter((r) => parseComposition(r.ocr)).length;
   assert.ok(found >= 30, `${found} compositions trouvées`);
-  const hn = rows.find((r) => r.code === 'HN-T048');
-  assert.equal(parseComposition(hn.ocr), 'Laine 90 %, Nylon 10 %');
+  assert.equal(parseComposition(rows.find((r) => r.code === 'HN-T048').ocr), 'Wool 90%, Nylon 10%');
 });

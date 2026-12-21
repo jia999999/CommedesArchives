@@ -221,15 +221,15 @@
       <div class="block">
         <h3>3 · Détails</h3>
         <label for="f_name">Nom</label>
-        <input type="text" id="f_name" name="name" placeholder="ex. Veste déstructurée" style="margin-bottom:14px">
+        <input type="text" id="f_name" name="name" placeholder="ex. Deconstructed jacket (en anglais)" style="margin-bottom:14px">
 
         <label>Couleur</label>
         <div class="chips" id="chips_color"></div>
         <input type="hidden" id="f_color" name="color">
-        <input type="text" id="f_color_other" list="dl_color" placeholder="Autre couleur (texte libre)…" style="margin-bottom:14px">
+        <input type="text" id="f_color_other" list="dl_color" placeholder="Autre couleur, en anglais (ex. Forest green)…" style="margin-bottom:14px">
 
         <label for="f_material">Composition</label>
-        <input type="text" id="f_material" name="material" list="dl_material" placeholder="ex. Laine 90 %, Nylon 10 % (lue sur l'étiquette)" style="margin-bottom:14px">
+        <input type="text" id="f_material" name="material" list="dl_material" placeholder="ex. Wool 90%, Nylon 10% (lue sur l'étiquette, en anglais)" style="margin-bottom:14px">
 
         <label>Collaboration</label>
         <div class="chips" id="chips_collab"></div>
@@ -399,41 +399,41 @@
 
     return { parse, derive, findCode, findAd, adChoices };
   }
-    // Composition (matières) lue sur l'étiquette : japonais ou anglais → français
+    // Composition lue sur l'étiquette : japonais ou anglais → enregistrée en anglais
   function parseComposition(text) {
     const FIBERS = [
-      [/毛(?![羽玉])|ウール|\bWOOL\b/i, 'Laine'],
-      [/綿|コットン|\bCOTTON\b|(?:糖|總|樓|棉)(?=[\s/:：]*\d)/i, 'Coton'],
-      [/麻|リネン|\bLINEN\b/i, 'Lin'],
-      [/絹|シルク|\bSILK\b/i, 'Soie'],
+      [/毛(?![羽玉])|ウール|\bWOOL\b/i, 'Wool'],
+      [/綿|コットン|\bCOTTON\b|(?:糖|總|樓|棉)(?=[\s/:：]*\d)/i, 'Cotton'],
+      [/麻|リネン|\bLINEN\b/i, 'Linen'],
+      [/絹|シルク|\bSILK\b/i, 'Silk'],
       [/ポリエステル|\bPOLYESTER\b/i, 'Polyester'],
       [/ナイロン|\bNYLON\b|\bPOLYAMIDE\b/i, 'Nylon'],
-      [/アクリル|\bACRYLIC\b/i, 'Acrylique'],
-      [/レーヨン|\bRAYON\b|\bVISCOSE\b/i, 'Rayonne'],
+      [/アクリル|\bACRYLIC\b/i, 'Acrylic'],
+      [/レーヨン|\bRAYON\b|\bVISCOSE\b/i, 'Rayon'],
       [/キュプラ|\bCUPRO\b/i, 'Cupro'],
-      [/ポリウレタン|\bPOLYURETHANE\b|\bELASTANE\b|\bSPANDEX\b/i, 'Polyuréthane'],
-      [/アセテート|\bACETATE\b/i, 'Acétate'],
-      [/カシミ[ヤア]|\bCASHMERE\b/i, 'Cachemire'],
+      [/ポリウレタン|\bPOLYURETHANE\b|\bELASTANE\b|\bSPANDEX\b/i, 'Polyurethane'],
+      [/アセテート|\bACETATE\b/i, 'Acetate'],
+      [/カシミ[ヤア]|\bCASHMERE\b/i, 'Cashmere'],
       [/モヘ[ヤア]|\bMOHAIR\b/i, 'Mohair'],
       [/アンゴラ|\bANGORA\b/i, 'Angora'],
-      [/アルパカ|\bALPACA\b/i, 'Alpaga'],
-      [/キャメル|\bCAMEL\b/i, 'Chameau'],
+      [/アルパカ|\bALPACA\b/i, 'Alpaca'],
+      [/キャメル|\bCAMEL\b/i, 'Camel'],
       [/(?:精製)?セルロース|\bLYOCELL\b/i, 'Lyocell'],
-      [/ウレタンフォーム/, 'Mousse polyuréthane'],
-      [/ポリエチレン|\bPOLYETHYLENE\b/i, 'Polyéthylène'],
-      [/指定外繊維/, 'Fibre non spécifiée'],
-      [/ダウン|\bDOWN\b/i, 'Duvet'],
-      [/フェザー|\bFEATHER\b/i, 'Plume'],
-      [/その他|\bOTHERS?\b/i, 'Autres'],
+      [/ウレタンフォーム/, 'Polyurethane foam'],
+      [/ポリエチレン|\bPOLYETHYLENE\b/i, 'Polyethylene'],
+      [/指定外繊維/, 'Unspecified fiber'],
+      [/ダウン|\bDOWN\b/i, 'Down'],
+      [/フェザー|\bFEATHER\b/i, 'Feather'],
+      [/その他|\bOTHERS?\b/i, 'Other'],
     ];
     const SECTIONS = [
-      [/表地|\bSHELL\b|\bOUTER\b/i, 'Extérieur'], [/裏地|\bLINING\b/i, 'Doublure'],
-      [/別布|\bATTACHED FABRIC\b/i, 'Tissu secondaire'], [/本体|\bMAIN\b|\bBODY\b/i, ''],
-      [/中わた|\bFILLING\b|\bPADDING\b/i, 'Garnissage'], [/リブ部分/, 'Côtes'], [/フード/, 'Capuche'],
-      [/パッチワーク部分/, 'Empiècements'], [/メッシュ部分/, 'Filet'], [/フェイクファー部分/, 'Fausse fourrure'],
-      [/ベルト部分/, 'Ceinture'], [/フリンジ部分/, 'Franges'], [/衿|襟/, 'Col'],
+      [/表地|\bSHELL\b|\bOUTER\b/i, 'Shell'], [/裏地|\bLINING\b/i, 'Lining'],
+      [/別布|\bATTACHED FABRIC\b/i, 'Secondary fabric'], [/本体|\bMAIN\b|\bBODY\b/i, ''],
+      [/中わた|\bFILLING\b|\bPADDING\b/i, 'Padding'], [/リブ部分/, 'Rib'], [/フード/, 'Hood'],
+      [/パッチワーク部分/, 'Patchwork'], [/メッシュ部分/, 'Mesh'], [/フェイクファー部分/, 'Faux fur'],
+      [/ベルト部分/, 'Belt'], [/フリンジ部分/, 'Fringe'], [/衿|襟/, 'Collar'],
     ];
-    const LEATHER = [[/牛革|牛罩|牛使用/, 'Cuir de vache'], [/羊革/, "Cuir d'agneau"], [/合成皮革/, 'Simili cuir']];
+    const LEATHER = [[/牛革|牛罩|牛使用/, 'Cowhide leather'], [/羊革/, 'Lambskin leather'], [/合成皮革/, 'Synthetic leather']];
     // Repère tous les éléments dans l'ordre du texte
     const tokens = [];
     const src = String(text || '');
@@ -497,8 +497,8 @@
       if (keys.every((k) => seenGroups.has(k))) continue;
       keys.forEach((k) => seenGroups.add(k));
       const parts = g.parts;
-      const txt = parts.map(([n, v]) => `${n} ${v} %`).join(', ');
-      out.push(g.name && out.length ? `${g.name} : ${txt}` : (g.name && g.name !== 'Extérieur' ? `${g.name} : ${txt}` : txt));
+      const txt = parts.map(([n, v]) => `${n} ${v}%`).join(', ');
+      out.push(g.name && out.length ? `${g.name}: ${txt}` : (g.name && g.name !== 'Shell' ? `${g.name}: ${txt}` : txt));
     }
     for (const [re, name] of LEATHER) if (re.test(src) && !out.join(' ').includes(name)) out.push(name);
     return out.join(' · ');

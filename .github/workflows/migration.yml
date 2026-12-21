@@ -37,6 +37,12 @@ jobs:
           if [ "$MODE" = "import" ]; then
             echo "=== IMPORT RÉEL ==="
             node migration/migrate-from-appsheet.mjs
+          elif [ "$MODE" = "anglais-test" ]; then
+            echo "=== PASSAGE EN ANGLAIS : SIMULATION ==="
+            node migration/to-english.mjs --dry-run
+          elif [ "$MODE" = "anglais" ]; then
+            echo "=== PASSAGE EN ANGLAIS ==="
+            node migration/to-english.mjs
           elif [ "$MODE" = "composition" ]; then
             echo "=== COMPOSITION DEPUIS L'OCR (fiches vides uniquement) ==="
             node migration/backfill-composition.mjs

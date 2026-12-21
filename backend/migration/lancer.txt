@@ -1,2 +1,2 @@
-composition
-# "test" = simulation ; "import" = import réel ; "etiquettes" = photos d'étiquettes ; "composition" = composition depuis l'OCR.
+anglais-test
+# test | import | etiquettes | composition | anglais-test | anglais
