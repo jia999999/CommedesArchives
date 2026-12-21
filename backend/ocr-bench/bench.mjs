@@ -68,7 +68,7 @@ const CONFIGS = {
 function tesseract(file, args) {
   return new Promise((resolve) => {
     const t0 = Date.now();
-    execFile('tesseract', [file, '-', ...args], { maxBuffer: 1 << 24 }, (err, out) => resolve({ text: err ? '' : out, ms: Date.now() - t0 }));
+    execFile('tesseract', [file, '-', ...args], { maxBuffer: 1 << 24, env: { ...process.env, OMP_THREAD_LIMIT: '1' } }, (err, out) => resolve({ text: err ? '' : out, ms: Date.now() - t0 }));
   });
 }
 
@@ -104,14 +104,31 @@ async function main() {
   });
 
   // Toutes les combinaisons variante × réglage
+  const COMBOS = [
+    'gray/eng', 'gray/eng-whitelist', 'bw/eng-whitelist', 'gray/eng+jpn', 'gray/jpn+eng', 'raw/eng+jpn', 'bw/eng+jpn',
+    'gray/eng-sparse', 'gray90/eng-whitelist', 'gray270/eng-whitelist', 'gray180/eng-whitelist',
+  ];
   const jobs = [];
-  for (const s of prepared) for (const v of Object.keys(VARIANTS)) for (const c of Object.keys(CONFIGS)) jobs.push({ s, v, c });
-  for (const s of prepared) for (const deg of [90, 180, 270]) for (const c of ['eng+jpn', 'eng-whitelist']) jobs.push({ s, v: 'gray' + deg, c });
+  for (const k of COMBOS) for (const s of prepared) { const [v, c] = k.split('/'); jobs.push({ s, v, c }); }
   console.log(`${jobs.length} lectures à faire…`);
+  const remaining = new Map(COMBOS.map((k) => [k, prepared.length]));
+  const partial = new Map();
   const results = await pool(jobs, async (j) => {
     const r = await tesseract(j.s.files[j.v], CONFIGS[j.c]);
     const p = P.parse(r.text);
-    return { key: `${j.v}/${j.c}`, sample: j.s, code: p.code, ad: p.ad, ms: r.ms };
+    const key = `${j.v}/${j.c}`;
+    const out = { key, sample: j.s, code: p.code, ad: p.ad, ms: r.ms };
+    if (!partial.has(key)) partial.set(key, []);
+    partial.get(key).push(out);
+    remaining.set(key, remaining.get(key) - 1);
+    if (remaining.get(key) === 0) {
+      const rs = partial.get(key);
+      const ok = rs.filter((x) => norm(x.code) === norm(x.sample.code)).length;
+      const bad = rs.filter((x) => x.code && norm(x.code) !== norm(x.sample.code)).length;
+      const ad = rs.filter((x) => x.ad && x.ad === String(x.sample.ad)).length;
+      console.log(`[fini] ${key.padEnd(24)} code ${ok}/${rs.length}  faux ${bad}  AD ${ad}  ${Math.round(rs.reduce((a, x) => a + x.ms, 0) / rs.length)} ms`);
+    }
+    return out;
   });
 
   const byKey = new Map();
