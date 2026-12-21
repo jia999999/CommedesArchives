@@ -1,2 +1,2 @@
-etiquettes
-# "test" = simulation ; "import" = import réel ; "etiquettes" = photos d'étiquettes.
+composition
+# "test" = simulation ; "import" = import réel ; "etiquettes" = photos d'étiquettes ; "composition" = composition depuis l'OCR.

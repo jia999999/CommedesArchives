@@ -2,6 +2,7 @@
 # Se lance quand le fichier backend/migration/lancer.txt est modifié sur la branche cloudflare-migration.
 #   première ligne "test"   → simulation : affiche ce qui serait importé, n'envoie rien
 #   première ligne "import" → import réel (relançable sans doublon)
+#   première ligne "composition" → remplit la composition vide à partir du texte OCR
 #   première ligne "etiquettes" → importe les photos d'étiquettes (pic_tag) des articles déjà importés
 # Secrets GitHub nécessaires : APPSHEET_KEY et ADMIN_PASSWORD.
 name: Migration AppSheet vers Cloudflare
@@ -36,6 +37,9 @@ jobs:
           if [ "$MODE" = "import" ]; then
             echo "=== IMPORT RÉEL ==="
             node migration/migrate-from-appsheet.mjs
+          elif [ "$MODE" = "composition" ]; then
+            echo "=== COMPOSITION DEPUIS L'OCR (fiches vides uniquement) ==="
+            node migration/backfill-composition.mjs
           elif [ "$MODE" = "etiquettes" ]; then
             echo "=== IMPORT DES PHOTOS D'ÉTIQUETTES ==="
             node migration/migrate-from-appsheet.mjs --tags
