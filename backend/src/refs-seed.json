@@ -1,0 +1,536 @@
+{
+ "gamme": [
+  {
+   "code": "1",
+   "label": "BLACK COMME des GARÇONS"
+  },
+  {
+   "code": "3",
+   "label": "Tao COMME des GARÇONS"
+  },
+  {
+   "code": "A",
+   "label": "PLAY COMME des GARÇONS"
+  },
+  {
+   "code": "B",
+   "label": "COMME des GARÇONS parfums"
+  },
+  {
+   "code": "D",
+   "label": "COMME des GARÇONS HOMME DEUX"
+  },
+  {
+   "code": "E",
+   "label": "GANRYU"
+  },
+  {
+   "code": "F",
+   "label": "COMME des GARÇONS SHIRT"
+  },
+  {
+   "code": "G",
+   "label": "COMME des GARÇONS"
+  },
+  {
+   "code": "H",
+   "label": "COMME des GARÇONS HOMME"
+  },
+  {
+   "code": "J",
+   "label": "JUNYA WATANABE COMME des GARÇONS"
+  },
+  {
+   "code": "L",
+   "label": "COMME des GARÇONS parfums"
+  },
+  {
+   "code": "O",
+   "label": "wallet COMME des GARÇONS"
+  },
+  {
+   "code": "P",
+   "label": "COMME des GARÇONS HOMME PLUS"
+  },
+  {
+   "code": "R",
+   "label": "COMME des GARÇONS COMME des GARÇONS or robe de chambre COMME des GARÇONS"
+  },
+  {
+   "code": "S",
+   "label": "COMME des GARÇONS SHIRT"
+  },
+  {
+   "code": "T",
+   "label": "tricot COMME des GARÇONS"
+  },
+  {
+   "code": "V",
+   "label": "wallet COMME des GARÇONS"
+  },
+  {
+   "code": "X",
+   "label": "COMME des GARÇONS HOMME PLUS"
+  },
+  {
+   "code": "Y",
+   "label": "JUNYA WATANABE COMME des GARÇONS"
+  },
+  {
+   "code": "Z",
+   "label": "Special Lines COMME des GARÇONS"
+  },
+  {
+   "code": "W",
+   "label": "JUNYA WATANABE COMME des GARÇONS"
+  }
+ ],
+ "saison": [
+  {
+   "code": "A",
+   "ad": "2000",
+   "label": "2001 S/S"
+  },
+  {
+   "code": "B",
+   "ad": "2000",
+   "label": "2001 S/S"
+  },
+  {
+   "code": "C",
+   "ad": "2001",
+   "label": "2001 A/W"
+  },
+  {
+   "code": "D",
+   "ad": "2001",
+   "label": "2001 A/W"
+  },
+  {
+   "code": "E",
+   "ad": "2001",
+   "label": "2002 S/S"
+  },
+  {
+   "code": "F",
+   "ad": "2001",
+   "label": "2002 S/S"
+  },
+  {
+   "code": "G",
+   "ad": "2002",
+   "label": "2002 A/W"
+  },
+  {
+   "code": "H",
+   "ad": "2002",
+   "label": "2002 A/W"
+  },
+  {
+   "code": "I",
+   "ad": "2002",
+   "label": "2003 S/S"
+  },
+  {
+   "code": "J",
+   "ad": "2002",
+   "label": "2003 S/S"
+  },
+  {
+   "code": "K",
+   "ad": "2003",
+   "label": "2003 A/W"
+  },
+  {
+   "code": "L",
+   "ad": "2003",
+   "label": "2003 A/W"
+  },
+  {
+   "code": "M",
+   "ad": "2003",
+   "label": "2004 S/S"
+  },
+  {
+   "code": "N",
+   "ad": "2004",
+   "label": "2004 A/W"
+  },
+  {
+   "code": "O",
+   "ad": "2004",
+   "label": "2005 S/S"
+  },
+  {
+   "code": "P",
+   "ad": "2005",
+   "label": "2005 A/W"
+  },
+  {
+   "code": "Q",
+   "ad": "2005",
+   "label": "2006 S/S"
+  },
+  {
+   "code": "R",
+   "ad": "2006",
+   "label": "2006 A/W"
+  },
+  {
+   "code": "S",
+   "ad": "2006",
+   "label": "2007 S/S"
+  },
+  {
+   "code": "T",
+   "ad": "2007",
+   "label": "2007 A/W"
+  },
+  {
+   "code": "A",
+   "ad": "2007",
+   "label": "2008 S/S"
+  },
+  {
+   "code": "B",
+   "ad": "2008",
+   "label": "2008 A/W"
+  },
+  {
+   "code": "C",
+   "ad": "2008",
+   "label": "2009 S/S"
+  },
+  {
+   "code": "D",
+   "ad": "2009",
+   "label": "2009 A/W"
+  },
+  {
+   "code": "E",
+   "ad": "2009",
+   "label": "2010 S/S"
+  },
+  {
+   "code": "F",
+   "ad": "2010",
+   "label": "2010 A/W"
+  },
+  {
+   "code": "G",
+   "ad": "2010",
+   "label": "2011 S/S"
+  },
+  {
+   "code": "H",
+   "ad": "2011",
+   "label": "2011 A/W"
+  },
+  {
+   "code": "I",
+   "ad": "2011",
+   "label": "2012 S/S"
+  },
+  {
+   "code": "J",
+   "ad": "2012",
+   "label": "2012 A/W"
+  },
+  {
+   "code": "K",
+   "ad": "2012",
+   "label": "2013 S/S"
+  },
+  {
+   "code": "L",
+   "ad": "2013",
+   "label": "2013 A/W"
+  },
+  {
+   "code": "M",
+   "ad": "2013",
+   "label": "2014 S/S"
+  },
+  {
+   "code": "N",
+   "ad": "2014",
+   "label": "2014 A/W"
+  },
+  {
+   "code": "O",
+   "ad": "2014",
+   "label": "2015 S/S"
+  },
+  {
+   "code": "P",
+   "ad": "2015",
+   "label": "2015 A/W"
+  },
+  {
+   "code": "Q",
+   "ad": "2015",
+   "label": "2016 S/S"
+  },
+  {
+   "code": "R",
+   "ad": "2016",
+   "label": "2016 A/W"
+  },
+  {
+   "code": "S",
+   "ad": "2016",
+   "label": "2017 S/S"
+  },
+  {
+   "code": "T",
+   "ad": "2017",
+   "label": "2017 A/W"
+  },
+  {
+   "code": "A",
+   "ad": "2017",
+   "label": "2018 S/S"
+  },
+  {
+   "code": "B",
+   "ad": "2018",
+   "label": "2018 A/W"
+  },
+  {
+   "code": "C",
+   "ad": "2018",
+   "label": "2019 S/S"
+  },
+  {
+   "code": "D",
+   "ad": "2019",
+   "label": "2019 A/W"
+  },
+  {
+   "code": "E",
+   "ad": "2019",
+   "label": "2020 S/S"
+  },
+  {
+   "code": "F",
+   "ad": "2020",
+   "label": "2020 A/W"
+  },
+  {
+   "code": "G",
+   "ad": "2020",
+   "label": "2021 S/S"
+  },
+  {
+   "code": "H",
+   "ad": "2021",
+   "label": "2021 A/W"
+  },
+  {
+   "code": "I",
+   "ad": "2021",
+   "label": "2022 S/S"
+  },
+  {
+   "code": "J",
+   "ad": "2022",
+   "label": "2022 A/W"
+  },
+  {
+   "code": "K",
+   "ad": "2022",
+   "label": "2023 S/S"
+  },
+  {
+   "code": "L",
+   "ad": "2023",
+   "label": "2023 A/W"
+  },
+  {
+   "code": "M",
+   "ad": "2023",
+   "label": "2024 S/S"
+  },
+  {
+   "code": "N",
+   "ad": "2024",
+   "label": "2024 A/W"
+  },
+  {
+   "code": "O",
+   "ad": "2024",
+   "label": "2025 S/S"
+  },
+  {
+   "code": "P",
+   "ad": "2025",
+   "label": "2025 A/W"
+  },
+  {
+   "code": "Q",
+   "ad": "2025",
+   "label": "2026 S/S"
+  },
+  {
+   "code": "R",
+   "ad": "2026",
+   "label": "2026 A/W"
+  },
+  {
+   "code": "S",
+   "ad": "2026",
+   "label": "2027 S/S"
+  },
+  {
+   "code": "T",
+   "ad": "2027",
+   "label": "2027 A/W"
+  },
+  {
+   "code": "A",
+   "ad": "2027",
+   "label": "2028 S/S"
+  },
+  {
+   "code": "B",
+   "ad": "2028",
+   "label": "2028 A/W"
+  },
+  {
+   "code": "C",
+   "ad": "2028",
+   "label": "2029 S/S"
+  },
+  {
+   "code": "D",
+   "ad": "2029",
+   "label": "2029 A/W"
+  },
+  {
+   "code": "E",
+   "ad": "2029",
+   "label": "2030 S/S"
+  },
+  {
+   "code": "F",
+   "ad": "2030",
+   "label": "2030 A/W"
+  },
+  {
+   "code": "G",
+   "ad": "2030",
+   "label": "2031 S/S"
+  },
+  {
+   "code": "H",
+   "ad": "2031",
+   "label": "2031 A/W"
+  },
+  {
+   "code": "I",
+   "ad": "2031",
+   "label": "2032 S/S"
+  },
+  {
+   "code": "J",
+   "ad": "2032",
+   "label": "2032 A/W"
+  },
+  {
+   "code": "K",
+   "ad": "2032",
+   "label": "2033 S/S"
+  },
+  {
+   "code": "L",
+   "ad": "2033",
+   "label": "2033 A/W"
+  },
+  {
+   "code": "M",
+   "ad": "2033",
+   "label": "2034 S/S"
+  },
+  {
+   "code": "N",
+   "ad": "2034",
+   "label": "2034 A/W"
+  },
+  {
+   "code": "O",
+   "ad": "2034",
+   "label": "2035 S/S"
+  },
+  {
+   "code": "P",
+   "ad": "2035",
+   "label": "2035 A/W"
+  },
+  {
+   "code": "Q",
+   "ad": "2035",
+   "label": "2036 S/S"
+  },
+  {
+   "code": "R",
+   "ad": "2036",
+   "label": "2036 A/W"
+  },
+  {
+   "code": "S",
+   "ad": "2036",
+   "label": "2037 S/S"
+  },
+  {
+   "code": "T",
+   "ad": "2037",
+   "label": "2037 A/W"
+  }
+ ],
+ "type": [
+  {
+   "code": "B",
+   "label": "Shirt"
+  },
+  {
+   "code": "C",
+   "label": "Coat"
+  },
+  {
+   "code": "I",
+   "label": ""
+  },
+  {
+   "code": "J",
+   "label": "Jacket"
+  },
+  {
+   "code": "K",
+   "label": "Accessory"
+  },
+  {
+   "code": "N",
+   "label": "Knit"
+  },
+  {
+   "code": "O",
+   "label": "Dress"
+  },
+  {
+   "code": "P",
+   "label": "Pants/Trousers"
+  },
+  {
+   "code": "S",
+   "label": "Skirt"
+  },
+  {
+   "code": "T",
+   "label": "Tops"
+  },
+  {
+   "code": "V",
+   "label": "Vest"
+  }
+ ]
+}

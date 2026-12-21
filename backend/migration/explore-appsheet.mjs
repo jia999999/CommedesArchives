@@ -46,6 +46,11 @@ if (!main) { console.error('✗ La clé AppSheet ne fonctionne pas sur la table 
 console.log(`✓ Clé valide — table principale : ${main.length} lignes`);
 console.log('Exemple de ligne principale :', JSON.stringify(main[0]));
 
+if (existsSync(extraFile) && readFileSync(extraFile, 'utf8').includes('#dump-main')) {
+  console.log('\n===== DUMP PRINCIPAL (code, ad, saison, ocr) =====');
+  for (const r of main) console.log('DUMP ' + JSON.stringify({ code: r.code, ad: r.ad, saison: r.saison, gamme: r.gamme, type: r.type, num: r.num, ocr: r.ocr }));
+}
+
 const found = [];
 const list = [...names];
 for (let i = 0; i < list.length; i += 8) {
