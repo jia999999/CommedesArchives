@@ -1,1 +1,4 @@
 # Noms de tables AppSheet supplémentaires à essayer (un par ligne)
+cores_gamme
+corres_saison
+corres_type
