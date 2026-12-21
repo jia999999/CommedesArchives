@@ -14,7 +14,10 @@ CREATE TABLE IF NOT EXISTS articles (
   color      TEXT,
   ad         TEXT,
   ocr        TEXT,
-  pic_tag    TEXT,
+  tag_original TEXT,                       -- photo de l'étiquette (clés R2)
+  tag_web      TEXT,
+  tag_thumb    TEXT,
+  tag_name     TEXT,
   verif      TEXT,
   front      INTEGER NOT NULL DEFAULT 0,   -- 1 = affiché sur la page d'accueil
   legacy_id  TEXT,                         -- identifiant de la ligne AppSheet d'origine (migration)
@@ -38,4 +41,16 @@ CREATE TABLE IF NOT EXISTS photos (
   original_name TEXT,
   original_size INTEGER,
   PRIMARY KEY (article_id, position)
+);
+
+-- Tables de correspondance du code étiquette (reprises d'AppSheet) :
+--   gamme  : 1re lettre du code  → gamme            (cores_gamme)
+--   saison : 2e lettre + année AD → saison           (corres_saison)
+--   type   : lettre après le tiret → type            (corres_type)
+CREATE TABLE IF NOT EXISTS refs (
+  kind  TEXT NOT NULL,
+  code  TEXT NOT NULL,
+  ad    TEXT NOT NULL DEFAULT '',
+  label TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (kind, code, ad)
 );

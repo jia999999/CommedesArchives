@@ -30,7 +30,7 @@ test('migration complète, puis relance sans doublon', { skip: !sharp && 'sharp 
   const env = makeEnv();
   const bigJpeg = await sharp({ create: { width: 3000, height: 4000, channels: 3, background: '#a33' } }).jpeg({ quality: 95 }).toBuffer();
   const rows = [
-    { ID: 'r1', Code: 'CDG-1', Name: 'Veste', Gamme: 'Homme', front: 'Y', Pic_1: 'IMG:big.jpg', pic_2: 'IMG:big.jpg' },
+    { ID: 'r1', Code: 'CDG-1', Name: 'Veste', Gamme: 'Homme', front: 'Y', Pic_1: 'IMG:big.jpg', pic_2: 'IMG:big.jpg', pic_tag: 'IMG:big.jpg' },
     { ID: 'r2', code: 'CDG-2', name: 'Jupe', gamme: 'Femme', front: 'N', pic_1: 'IMG:manquante.jpg' },
     { ID: 'r3', code: 'CDG-3', name: 'Sans photo', front: 'N' },
   ];
@@ -63,8 +63,8 @@ test('migration complète, puis relance sans doublon', { skip: !sharp && 'sharp 
   await new Promise((r) => server.listen(0, r));
   const port = server.address().port;
 
-  const run = () => new Promise((resolve) => {
-    const p = spawn(process.execPath, [fileURLToPath(new URL('../migration/migrate-from-appsheet.mjs', import.meta.url))], {
+  const run = (...extra) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [fileURLToPath(new URL('../migration/migrate-from-appsheet.mjs', import.meta.url)), ...extra], {
       env: { ...process.env, APPSHEET_KEY: 'cle-test', APPSHEET_API_BASE: `http://localhost:${port}/appsheet`, API_URL: `http://localhost:${port}`, ADMIN_PASSWORD: 'motdepasse-test' },
     });
     let out = '';
@@ -98,6 +98,15 @@ test('migration complète, puis relance sans doublon', { skip: !sharp && 'sharp 
     const second = await run();
     assert.match(second.out, /Articles ignorés \(déjà présents\) : 3/);
     assert.equal(env.DB.raw.prepare('SELECT COUNT(*) n FROM articles').get().n, 3);
+
+    // Photos d'étiquettes
+    const tags = await run('--tags');
+    assert.match(tags.out, /Importées : 1/, tags.out);
+    const t = env.DB.raw.prepare("SELECT tag_original, tag_web FROM articles WHERE legacy_id = 'r1'").get();
+    assert.ok(env.PHOTOS.map.get(t.tag_original).buf.equals(bigJpeg));
+    assert.match(t.tag_web, /^a\/\d+\/t-[0-9a-f]+\/web\.webp$/);
+    const again = await run('--tags');
+    assert.match(again.out, /Importées : 0/);
   } finally {
     server.close();
   }

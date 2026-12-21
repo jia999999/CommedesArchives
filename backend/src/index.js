@@ -22,16 +22,20 @@
 
 import ADMIN_HTML from './admin.html';
 import SCHEMA_SQL from '../schema.sql';
+import REFS_SEED from './refs-seed.json';
 
-export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
-const API_VERSION = 2;
+export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
+// Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
+const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
+const REF_KINDS = ['gamme', 'saison', 'type'];
+const API_VERSION = 3;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // le plan gratuit refuse les requêtes > 100 Mo
 
 // a/<article>/<position>-<aléatoire>/<version>.<extension>
-const BLOB_KEY_RE = /^a\/(\d+)\/([1-6])-([a-z0-9]{8,32})\/(original|web|thumb)\.(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
-const FOLDER_RE = /^a\/(\d+)\/([1-6])-([a-z0-9]{8,32})$/;
+const BLOB_KEY_RE = /^a\/(\d+)\/([1-6t])-([a-z0-9]{8,32})\/(original|web|thumb)\.(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
+const FOLDER_RE = /^a\/(\d+)\/([1-6t])-([a-z0-9]{8,32})$/;
 const EXT_RE = /^(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
 
 const CONTENT_TYPES = {
@@ -68,8 +72,14 @@ function ensureSchema(env) {
         // Ajoute les colonnes apparues après la création de la base
         const { results } = await env.DB.prepare('PRAGMA table_info(articles)').all();
         const have = new Set(results.map((c) => c.name));
-        const missing = FIELDS.filter((f) => !have.has(f));
+        const missing = LATER_COLUMNS.filter((f) => !have.has(f));
         if (missing.length) await env.DB.batch(missing.map((f) => env.DB.prepare(`ALTER TABLE articles ADD COLUMN ${f} TEXT`)));
+        // Tables de correspondance : remplies au premier lancement avec celles d'AppSheet
+        const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM refs').first();
+        if (!count || !count.n) {
+          const rows = REF_KINDS.flatMap((k) => REFS_SEED[k].map((r) => ({ kind: k, ...r })));
+          await env.DB.prepare(insertRefsSql(rows)).run();
+        }
       })
       .catch((err) => { schemaReady.delete(env.DB); throw err; });
     schemaReady.set(env.DB, ready);
@@ -168,11 +178,12 @@ async function adminRoute(request, env, url, path, method) {
     if (method === 'DELETE') {
       await assertArticle(env, id);
       const { results } = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ?').bind(id).all();
+      const art = await env.DB.prepare('SELECT tag_original, tag_web, tag_thumb FROM articles WHERE id = ?').bind(id).first();
       await env.DB.batch([
         env.DB.prepare('DELETE FROM photos WHERE article_id = ?').bind(id),
         env.DB.prepare('DELETE FROM articles WHERE id = ?').bind(id),
       ]);
-      await deleteKeys(env, results.flatMap(photoKeys));
+      await deleteKeys(env, [...results.flatMap(photoKeys), ...tagKeys(art)]);
       return json({ ok: true });
     }
   }
@@ -232,27 +243,7 @@ async function adminRoute(request, env, url, path, method) {
 
     if (method === 'POST') {
       const body = await readJson(request);
-      const folder = String(body.folder || '');
-      const fm = folder.match(FOLDER_RE);
-      if (!fm || Number(fm[1]) !== id || Number(fm[2]) !== pos) throw new HttpError(400, 'Dossier de photo invalide');
-      const ext = (v) => {
-        if (v == null || v === '') return null;
-        const e = String(v).toLowerCase();
-        if (!EXT_RE.test(e)) throw new HttpError(400, 'Extension invalide');
-        return e;
-      };
-      const origExt = ext(body.original_ext);
-      if (!origExt) throw new HttpError(400, 'Original manquant');
-      const keyOriginal = `${folder}/original.${origExt}`;
-      const webExt = ext(body.web_ext);
-      const thumbExt = ext(body.thumb_ext);
-      const keyWeb = webExt ? `${folder}/web.${webExt}` : keyOriginal;
-      const keyThumb = thumbExt ? `${folder}/thumb.${thumbExt}` : keyWeb;
-
-      for (const k of new Set([keyOriginal, keyWeb, keyThumb])) {
-        if (!(await env.PHOTOS.head(k))) throw new HttpError(400, `Fichier non reçu : ${k}`);
-      }
-
+      const { keyOriginal, keyWeb, keyThumb } = await resolveUploadedKeys(env, body, id, String(pos));
       const name = body.original_name ? String(body.original_name).slice(0, 300) : null;
       const size = Number.isFinite(Number(body.original_size)) ? Number(body.original_size) : null;
       await env.DB.prepare(
@@ -270,6 +261,54 @@ async function adminRoute(request, env, url, path, method) {
       }
       return json({ article: await getArticle(env, url, id, { admin: true }) });
     }
+  }
+
+  // Photo de l'étiquette
+  if ((m = path.match(/^\/api\/admin\/articles\/(\d+)\/tag$/))) {
+    const id = Number(m[1]);
+    await assertArticle(env, id);
+    const old = await env.DB.prepare('SELECT tag_original, tag_web, tag_thumb FROM articles WHERE id = ?').bind(id).first();
+    if (method === 'DELETE') {
+      await env.DB.prepare("UPDATE articles SET tag_original = NULL, tag_web = NULL, tag_thumb = NULL, tag_name = NULL, updated_at = datetime('now') WHERE id = ?").bind(id).run();
+      await deleteKeys(env, tagKeys(old));
+      return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+    if (method === 'POST') {
+      const body = await readJson(request);
+      const { keyOriginal, keyWeb, keyThumb } = await resolveUploadedKeys(env, body, id, 't');
+      const name = body.original_name ? String(body.original_name).slice(0, 300) : null;
+      await env.DB.prepare(
+        "UPDATE articles SET tag_original = ?, tag_web = ?, tag_thumb = ?, tag_name = ?, updated_at = datetime('now') WHERE id = ?"
+      ).bind(keyOriginal, keyWeb, keyThumb, name, id).run();
+      const keep = new Set([keyOriginal, keyWeb, keyThumb]);
+      await deleteKeys(env, tagKeys(old).filter((k) => !keep.has(k)));
+      return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+  }
+
+  // Tables de correspondance (gamme, saison, type)
+  if (method === 'GET' && path === '/api/admin/refs') return json(await getRefs(env));
+  if (method === 'PUT' && (m = path.match(/^\/api\/admin\/refs\/(gamme|saison|type)$/))) {
+    const kind = m[1];
+    const body = await readJson(request);
+    if (!Array.isArray(body.rows)) throw new HttpError(400, 'Liste de lignes attendue');
+    const rows = [];
+    const seen = new Set();
+    for (const r of body.rows) {
+      const code = String(r.code ?? '').trim().toUpperCase().slice(0, 5);
+      const ad = kind === 'saison' ? String(r.ad ?? '').trim().slice(0, 4) : '';
+      const label = String(r.label ?? '').trim().slice(0, 300);
+      if (!code) continue;
+      if (kind === 'saison' && !/^\d{4}$/.test(ad)) throw new HttpError(400, `Année AD invalide pour la lettre ${code}`);
+      const k = code + '|' + ad;
+      if (seen.has(k)) throw new HttpError(400, `Doublon : ${code}${ad ? ' ' + ad : ''}`);
+      seen.add(k);
+      rows.push({ kind, code, ad, label });
+    }
+    const stmts = [env.DB.prepare('DELETE FROM refs WHERE kind = ?').bind(kind)];
+    if (rows.length) stmts.push(env.DB.prepare(insertRefsSql(rows)));
+    await env.DB.batch(stmts);
+    return json(await getRefs(env));
   }
 
   throw new HttpError(404, 'Route d\'administration introuvable');
@@ -304,7 +343,14 @@ function formatArticle(env, url, a, photos, admin) {
   out.front = a.front ? 'Y' : 'N';
   out.created_at = a.created_at;
   out.updated_at = a.updated_at;
-  if (admin) out.legacy_id = a.legacy_id;
+  if (admin) {
+    out.legacy_id = a.legacy_id;
+    if (a.tag_web) {
+      out.tag_url = imageUrl(env, url, a.tag_web);
+      out.tag_thumb = imageUrl(env, url, a.tag_thumb || a.tag_web);
+      out.tag_original = imageUrl(env, url, a.tag_original || a.tag_web);
+    }
+  }
   const sorted = [...photos].sort((x, y) => x.position - y.position);
   for (const p of sorted) {
     out[`pic_${p.position}`] = imageUrl(env, url, p.key_web);
@@ -342,6 +388,46 @@ export function isYes(v) {
 async function assertArticle(env, id) {
   const row = await env.DB.prepare('SELECT id FROM articles WHERE id = ?').bind(id).first();
   if (!row) throw new HttpError(404, 'Article introuvable');
+}
+
+async function resolveUploadedKeys(env, body, id, slot) {
+  const folder = String(body.folder || '');
+  const fm = folder.match(FOLDER_RE);
+  if (!fm || Number(fm[1]) !== id || fm[2] !== slot) throw new HttpError(400, 'Dossier de photo invalide');
+  const ext = (v) => {
+    if (v == null || v === '') return null;
+    const e = String(v).toLowerCase();
+    if (!EXT_RE.test(e)) throw new HttpError(400, 'Extension invalide');
+    return e;
+  };
+  const origExt = ext(body.original_ext);
+  if (!origExt) throw new HttpError(400, 'Original manquant');
+  const keyOriginal = `${folder}/original.${origExt}`;
+  const webExt = ext(body.web_ext);
+  const thumbExt = ext(body.thumb_ext);
+  const keyWeb = webExt ? `${folder}/web.${webExt}` : keyOriginal;
+  const keyThumb = thumbExt ? `${folder}/thumb.${thumbExt}` : keyWeb;
+  for (const k of new Set([keyOriginal, keyWeb, keyThumb])) {
+    if (!(await env.PHOTOS.head(k))) throw new HttpError(400, `Fichier non reçu : ${k}`);
+  }
+  return { keyOriginal, keyWeb, keyThumb };
+}
+
+function tagKeys(a) {
+  return a ? [...new Set([a.tag_original, a.tag_web, a.tag_thumb].filter(Boolean))] : [];
+}
+
+// Une seule requête SQL (le plan gratuit limite le nombre de requêtes par appel)
+function insertRefsSql(rows) {
+  const q = (v) => `'${String(v ?? '').replace(/'/g, "''")}'`;
+  return 'INSERT INTO refs (kind, code, ad, label) VALUES ' + rows.map((r) => `(${q(r.kind)}, ${q(r.code)}, ${q(r.ad || '')}, ${q(r.label)})`).join(', ');
+}
+
+async function getRefs(env) {
+  const { results } = await env.DB.prepare('SELECT kind, code, ad, label FROM refs ORDER BY kind, ad, code').all();
+  const out = { gamme: [], saison: [], type: [] };
+  for (const r of results) out[r.kind]?.push(r.kind === 'saison' ? { code: r.code, ad: r.ad, label: r.label } : { code: r.code, label: r.label });
+  return out;
 }
 
 function photoKeys(p) {

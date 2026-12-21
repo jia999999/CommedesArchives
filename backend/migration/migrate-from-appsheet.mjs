@@ -27,6 +27,7 @@ const KEY_COLUMN = process.env.LEGACY_KEY_COLUMN; // colonne clé AppSheet, dét
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
+const TAGS = args.includes('--tags'); // importe seulement les photos d'étiquettes (pic_tag) des articles déjà importés
 const LIMIT = Number((args.find((a) => a.startsWith('--limit=')) || '').split('=')[1]) || Infinity;
 
 const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
@@ -128,7 +129,7 @@ async function makeVersion(buf, maxSide, quality) {
 
 async function uploadPhoto(articleId, pos, file, fallbackName) {
   const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-  const folder = `a/${articleId}/${pos}-${rand}`;
+  const folder = `a/${articleId}/${pos === 'tag' ? 't' : pos}-${rand}`;
   await putBlob(`${folder}/original.${file.ext}`, file.buf, file.type);
   const body = { folder, original_ext: file.ext, original_name: file.name || fallbackName, original_size: file.buf.length };
   if (sharp) {
@@ -143,7 +144,34 @@ async function uploadPhoto(articleId, pos, file, fallbackName) {
       console.warn(`    ! versions web impossibles (${err.message}), l'original sera affiché`);
     }
   }
-  await api(`/api/admin/articles/${articleId}/photos/${pos}`, { method: 'POST', json: body });
+  await api(pos === 'tag' ? `/api/admin/articles/${articleId}/tag` : `/api/admin/articles/${articleId}/photos/${pos}`, { method: 'POST', json: body });
+}
+
+async function importTags(rows) {
+  const { articles } = await api('/api/admin/articles');
+  const byLegacy = new Map(articles.filter((a) => a.legacy_id).map((a) => [a.legacy_id, a]));
+  let done = 0, skipped = 0;
+  const errors = [];
+  for (const [i, row] of rows.entries()) {
+    const lc = lower(row);
+    const label = `[${i + 1}/${rows.length}] ${lc.code || ''}`;
+    const article = byLegacy.get(legacyIdOf(row, lc));
+    const url = photoUrl(lc.pic_tag);
+    if (!article) { errors.push(`${label} : article introuvable dans la nouvelle base`); continue; }
+    if (!url) { skipped++; console.log(`${label} — pas de photo d'étiquette`); continue; }
+    if (article.tag_url) { skipped++; console.log(`${label} — étiquette déjà importée`); continue; }
+    try {
+      const file = await download(url);
+      await uploadPhoto(article.id, 'tag', file, `etiquette.${file.ext}`);
+      done++;
+      console.log(`${label} ✓ étiquette (${(file.buf.length / 1048576).toFixed(1)} Mo)`);
+    } catch (err) {
+      errors.push(`${label} : ${err.message}`);
+      console.warn(`${label} ✗ ${err.message}`);
+    }
+  }
+  console.log(`\n===== Bilan étiquettes =====\nImportées : ${done}\nIgnorées : ${skipped}`);
+  if (errors.length) { console.log(`Erreurs (${errors.length}) :\n  ` + errors.join('\n  ')); process.exitCode = 1; }
 }
 
 // ---------- Programme principal ----------
@@ -159,6 +187,7 @@ async function main() {
   if (!rows.length) return;
   console.log('Colonnes vues :', Object.keys(rows[0]).join(', '));
   if (!sharp) console.log('ℹ sharp non installé : pas de versions web, l\'original sera utilisé partout.');
+  if (TAGS && !DRY_RUN) return importTags(rows);
 
   let existing = new Set();
   if (!DRY_RUN) {

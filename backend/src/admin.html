@@ -59,6 +59,21 @@
   .slot .info { font-size: 11px; color: #888; padding: 0 8px 6px; text-align: center; word-break: break-all; }
   .slot .progress { position: absolute; inset: 0; background: rgba(255,255,255,.85); display: flex; align-items: center; justify-content: center; font-size: 13px; color: #111; z-index: 2; padding: 10px; }
 
+  .tagbox { display: grid; grid-template-columns: 180px 1fr; gap: 16px; align-items: start; margin-bottom: 20px; padding: 16px; border: 1px solid #e5e5e5; border-radius: 10px; background: #fcfcfc; }
+  .tagpic { aspect-ratio: 1; border: 2px dashed #c8c8c8; border-radius: 8px; background: #f5f5f5; display: flex; align-items: center; justify-content: center; text-align: center; color: #666; font-size: 14px; cursor: pointer; overflow: hidden; position: relative; padding: 8px; }
+  .tagpic.filled { border-style: solid; border-color: #e5e5e5; padding: 0; }
+  .tagpic img { width: 100%; height: 100%; object-fit: cover; }
+  .tagpic .big { font-size: 30px; display: block; margin-bottom: 4px; }
+  .ocrstate { font-size: 14px; margin: 6px 0 10px; min-height: 20px; }
+  .ocrstate.ok { color: #0a7a3d; } .ocrstate.warn { color: #a15c00; } .ocrstate.err { color: #b00020; }
+  .derived input { background: #f7f7f7; }
+  .refs-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .refs-tabs .btn.active { background: #111; color: #fff; }
+  table.refs { width: 100%; border-collapse: collapse; font-size: 14px; }
+  table.refs th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #666; padding: 6px; }
+  table.refs td { padding: 3px 4px; }
+  table.refs input { padding: 6px 8px; font-size: 14px; }
+  @media (max-width: 600px) { .tagbox { grid-template-columns: 1fr; } .tagpic { max-width: 220px; } }
   .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 14px; z-index: 100; max-width: 90vw; }
   .toast.err { background: #b00020; }
   .hint { font-size: 13px; color: #777; margin-top: 8px; }
@@ -87,6 +102,7 @@
   <section class="hidden" id="listView">
     <div class="toolbar">
       <input type="search" id="search" placeholder="Rechercher (code, nom, gamme, couleur…)">
+      <button class="btn ghost" id="refsBtn" title="Gamme, saison, type">Tables de correspondance</button>
       <button class="btn" id="newBtn">+ Nouvel article</button>
     </div>
     <p class="count" id="count"></p>
@@ -101,21 +117,43 @@
       <button class="btn danger small hidden" id="deleteBtn">Supprimer</button>
     </div>
 
+    <!-- 1. Étiquette -->
+    <div class="tagbox">
+      <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
+      <div>
+        <h3 style="margin:0 0 6px">1 · Étiquette</h3>
+        <p class="hint" style="margin:0">Prends l'étiquette en photo, bien à plat et nette : le code et l'année AD sont lus automatiquement.</p>
+        <div class="ocrstate" id="ocrState"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap">
+          <button class="btn small" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
+          <button class="btn ghost small hidden" type="button" id="rereadBtn">Relire l'étiquette</button>
+          <a class="btn ghost small hidden" id="tagOrigBtn" target="_blank" rel="noopener">Original</a>
+          <button class="btn danger small hidden" type="button" id="tagDelBtn">✕</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="tagInput" accept="image/*" capture="environment" class="hidden">
+
     <form id="articleForm" autocomplete="off">
+      <h3 style="margin-top:0">2 · Identification</h3>
       <div class="grid">
-        <div class="field"><label for="f_code">Code</label><input type="text" id="f_code" name="code"></div>
+        <div class="field"><label for="f_code">Code étiquette</label><input type="text" id="f_code" name="code" placeholder="ex. HN-T048" autocapitalize="characters"></div>
+        <div class="field"><label for="f_ad">Année AD</label><input type="text" id="f_ad" name="ad" list="dl_ad" inputmode="numeric" placeholder="ex. 2004"></div>
+        <div class="field derived"><label for="f_gamme">Gamme</label><input type="text" id="f_gamme" name="gamme" list="dl_gamme"></div>
+        <div class="field derived"><label for="f_saison">Saison</label><input type="text" id="f_saison" name="saison" list="dl_saison"></div>
+        <div class="field derived"><label for="f_type">Type</label><input type="text" id="f_type" name="type" list="dl_type"></div>
+        <div class="field derived"><label for="f_num">Numéro</label><input type="text" id="f_num" name="num"></div>
+      </div>
+      <p class="hint" id="deriveHint">Gamme, saison, type et numéro se remplissent à partir du code et de l'année AD. Tu peux les corriger.</p>
+
+      <h3>3 · Détails</h3>
+      <div class="grid">
         <div class="field"><label for="f_name">Nom</label><input type="text" id="f_name" name="name"></div>
-        <div class="field"><label for="f_gamme">Gamme</label><input type="text" id="f_gamme" name="gamme" list="dl_gamme"></div>
-        <div class="field"><label for="f_saison">Saison</label><input type="text" id="f_saison" name="saison" list="dl_saison"></div>
-        <div class="field"><label for="f_type">Type</label><input type="text" id="f_type" name="type" list="dl_type"></div>
-        <div class="field"><label for="f_num">Numéro</label><input type="text" id="f_num" name="num"></div>
         <div class="field"><label for="f_collab">Collaboration</label><input type="text" id="f_collab" name="collab" list="dl_collab"></div>
         <div class="field"><label for="f_material">Matériau</label><input type="text" id="f_material" name="material" list="dl_material"></div>
         <div class="field"><label for="f_color">Couleur</label><input type="text" id="f_color" name="color" list="dl_color"></div>
-        <div class="field"><label for="f_ad">AD</label><input type="text" id="f_ad" name="ad"></div>
-        <div class="field"><label for="f_pic_tag">Pic tag</label><input type="text" id="f_pic_tag" name="pic_tag"></div>
-        <div class="field"><label for="f_verif">Vérif</label><input type="text" id="f_verif" name="verif"></div>
-        <div class="field wide"><label for="f_ocr">OCR</label><textarea id="f_ocr" name="ocr" rows="3"></textarea></div>
+        <div class="field"><label for="f_verif">Vérif</label><input type="text" id="f_verif" name="verif" list="dl_verif"></div>
+        <div class="field wide"><label for="f_ocr">Texte lu sur l'étiquette (OCR)</label><textarea id="f_ocr" name="ocr" rows="4"></textarea></div>
         <div class="field wide"><label class="check"><input type="checkbox" id="f_front" name="front"> Afficher sur la page d'accueil</label></div>
       </div>
       <div style="margin-top:18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap">
@@ -124,7 +162,7 @@
       </div>
     </form>
 
-    <h3>Photos</h3>
+    <h3>4 · Photos de la pièce</h3>
     <p class="hint" style="margin:-4px 0 12px">La photo 1 est la photo principale. L'original est conservé en pleine qualité ; le site affiche une version optimisée.</p>
     <div class="slots" id="slots"></div>
     <div style="margin-top:12px">
@@ -134,13 +172,34 @@
     <input type="file" id="multiInput" accept="image/*" multiple class="hidden">
   </section>
 
+  <!-- Tables de correspondance -->
+  <section class="card hidden" id="refsView">
+    <div class="form-head">
+      <button class="btn ghost small" id="refsBackBtn">← Retour</button>
+      <h2>Tables de correspondance</h2>
+    </div>
+    <p class="hint" style="margin:-8px 0 14px">Code étiquette = <b>gamme</b> (1re lettre) + <b>saison</b> (2e lettre, avec l'année AD) – <b>type</b> (lettre après le tiret) + numéro.</p>
+    <div class="refs-tabs">
+      <button class="btn ghost small" data-kind="gamme">Gamme</button>
+      <button class="btn ghost small" data-kind="saison">Saison</button>
+      <button class="btn ghost small" data-kind="type">Type</button>
+    </div>
+    <table class="refs"><thead id="refsHead"></thead><tbody id="refsBody"></tbody></table>
+    <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap">
+      <button class="btn ghost small" id="refsAddBtn">+ Ajouter une ligne</button>
+      <button class="btn small" id="refsSaveBtn">Enregistrer cette table</button>
+    </div>
+  </section>
+
+  <datalist id="dl_ad"></datalist><datalist id="dl_verif"><option value="Y"><option value="N"></datalist>
   <datalist id="dl_gamme"></datalist><datalist id="dl_saison"></datalist><datalist id="dl_type"></datalist>
   <datalist id="dl_collab"></datalist><datalist id="dl_material"></datalist><datalist id="dl_color"></datalist>
 </main>
 
 <script>
 (() => {
-  const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
+  const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
+  const TESSERACT_URL = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
   const SUGGEST = ['gamme', 'saison', 'type', 'collab', 'material', 'color'];
   const WEB_MAX = 2000, WEB_QUALITY = 0.88;
   const THUMB_MAX = 700, THUMB_QUALITY = 0.82;
@@ -152,6 +211,90 @@
   let dirty = false;
   let busySlots = new Set();
   let targetSlot = null;
+  let refs = { gamme: [], saison: [], type: [] };
+  let parser = null;
+  let tagBusy = false;
+
+// LABEL-PARSER-START
+  // Lecture du code étiquette Comme des Garçons dans un texte OCR.
+  // Code = [gamme][lettre saison]-[type][3 chiffres]   ex. HN-T048
+  // Saison = lettre saison + année « AD » imprimée sur l'étiquette (ex. AD2004)
+  function labelParser(refs) {
+    const gammeCodes = new Set(refs.gamme.map((r) => r.code));
+    const typeCodes = new Set(refs.type.map((r) => r.code));
+    const seasonLetters = new Set(refs.saison.map((r) => r.code));
+    const toDigit = { O: '0', Q: '0', D: '0', U: '0', I: '1', L: '1', '|': '1', '!': '1', Z: '2', S: '5', B: '8', G: '6', T: '7' };
+    const toLetter = { '0': 'O', '1': 'I', '5': 'S', '8': 'B', '6': 'G', '2': 'Z', '@': 'G' };
+
+    function clean(text) {
+      return String(text || '')
+        .toUpperCase()
+        .replace(/[－‐‑‒–—―ー−~_]/g, '-')
+        .replace(/[０-９Ａ-Ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+    }
+
+    function findCode(text) {
+      const t = clean(text);
+      const re = /(^|[^0-9A-Z@])([0-9A-Z@])\s?([0-9A-Z])\s?-\s?([0-9A-Z])\s?([0-9A-Z|!]{3})(?![0-9A-Z])?/g;
+      const found = [];
+      let m;
+      while ((m = re.exec(t))) {
+        let g = m[2], s = m[3], ty = m[4];
+        const digits = m[5].split('').map((c) => (/\d/.test(c) ? c : toDigit[c] || c)).join('');
+        if (!/^\d{3}$/.test(digits)) continue;
+        if (!gammeCodes.has(g) && toLetter[g] && gammeCodes.has(toLetter[g])) g = toLetter[g];
+        if (!seasonLetters.has(s) && toLetter[s] && seasonLetters.has(toLetter[s])) s = toLetter[s];
+        if (!typeCodes.has(ty) && toLetter[ty] && typeCodes.has(toLetter[ty])) ty = toLetter[ty];
+        let score = 0;
+        if (gammeCodes.has(g)) score += 2;
+        if (seasonLetters.has(s)) score += 2;
+        if (typeCodes.has(ty)) score += 3;
+        found.push({ code: `${g}${s}-${ty}${digits}`, gamme: g, season: s, type: ty, num: digits, score, index: m.index });
+        re.lastIndex = m.index + 1;
+      }
+      found.sort((a, b) => b.score - a.score || a.index - b.index);
+      return found.length && found[0].score >= 4 ? found[0] : null;
+    }
+
+    function findAd(text) {
+      const t = clean(text);
+      const m = t.match(/A\s?[DC0O]\s?[-.]?\s?((?:19|20)\d\d)(?!\d)/);
+      return m ? m[1] : null;
+    }
+
+    // Valeurs déduites d'un code + année AD (comme les formules AppSheet)
+    function derive(code, ad) {
+      const out = {};
+      const m = clean(code).trim().match(/^([0-9A-Z])([A-Z])-([A-Z])(\d{3})/);
+      if (!m) return out;
+      const g = refs.gamme.find((r) => r.code === m[1]);
+      const ty = refs.type.find((r) => r.code === m[3]);
+      if (g) out.gamme = g.label;
+      if (ty) out.type = ty.label;
+      out.num = m[4];
+      const year = String(ad || '').replace(/\D/g, '');
+      if (year.length === 4) {
+        const s = refs.saison.find((r) => r.code === m[2] && r.ad === year);
+        if (s) out.saison = s.label;
+      }
+      return out;
+    }
+
+    // Années AD possibles pour une lettre de saison (quand l'AD n'a pas été lu)
+    function adChoices(code) {
+      const m = clean(code).trim().match(/^[0-9A-Z]([A-Z])-/);
+      return m ? refs.saison.filter((r) => r.code === m[1]) : [];
+    }
+
+    function parse(text) {
+      const c = findCode(text);
+      const ad = findAd(text);
+      return { code: c ? c.code : null, ad, ...(c ? derive(c.code, ad) : {}) };
+    }
+
+    return { parse, derive, findCode, findAd, adChoices };
+  }
+  // LABEL-PARSER-END
 
   // ---------- Utilitaires ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -181,7 +324,7 @@
   }
 
   function show(view) {
-    for (const id of ['login', 'listView', 'editView']) $(id).classList.toggle('hidden', id !== view);
+    for (const id of ['login', 'listView', 'editView', 'refsView']) $(id).classList.toggle('hidden', id !== view);
     $('logoutBtn').classList.toggle('hidden', view === 'login');
     window.scrollTo(0, 0);
   }
@@ -212,16 +355,23 @@
 
   // ---------- Liste ----------
   async function loadList() {
-    const data = await api('/api/admin/articles');
+    const [data, r] = await Promise.all([api('/api/admin/articles'), api('/api/admin/refs')]);
     articles = data.articles;
+    setRefs(r);
     fillSuggestions();
     renderList();
     show('listView');
   }
 
+  function setRefs(r) {
+    refs = r;
+    parser = labelParser(refs);
+  }
+
   function fillSuggestions() {
+    const fromRefs = { gamme: refs.gamme.map((r) => r.label), saison: refs.saison.map((r) => r.label), type: refs.type.map((r) => r.label) };
     for (const f of SUGGEST) {
-      const values = [...new Set(articles.map((a) => a[f]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
+      const values = [...new Set([...(fromRefs[f] || []), ...articles.map((a) => a[f])].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
       $('dl_' + f).innerHTML = values.map((v) => `<option value="${esc(v)}">`).join('');
     }
   }
@@ -255,11 +405,35 @@
     for (const f of FIELDS) $('f_' + f).value = article ? (article[f] || '') : '';
     $('f_front').checked = article ? article.front === 'Y' : false;
     $('saveState').textContent = '';
+    setOcrState('');
+    updateAdChoices();
+    renderTag();
     renderSlots();
     show('editView');
   }
 
   $('articleForm').addEventListener('input', () => { dirty = true; $('saveState').textContent = 'Modifications non enregistrées'; });
+  $('f_code').addEventListener('input', () => { $('f_code').value = $('f_code').value.toUpperCase(); applyDerived(); });
+  $('f_ad').addEventListener('input', () => applyDerived());
+
+  // Recalcule gamme / saison / type / numéro (comme les formules AppSheet)
+  function applyDerived() {
+    if (!parser) return;
+    const code = $('f_code').value.trim();
+    const ad = $('f_ad').value.trim();
+    const d = parser.derive(code, ad);
+    for (const f of ['gamme', 'type', 'num', 'saison']) if (d[f]) $('f_' + f).value = d[f];
+    updateAdChoices();
+    const hint = $('deriveHint');
+    if (code && !d.num) hint.textContent = 'Code non reconnu : forme attendue « HN-T048 ». Tu peux remplir les champs à la main.';
+    else if (code && !d.saison && parser.adChoices(code).length) hint.textContent = 'Choisis l\'année AD (imprimée sur l\'étiquette) pour trouver la saison.';
+    else hint.textContent = 'Gamme, saison, type et numéro se remplissent à partir du code et de l\'année AD. Tu peux les corriger.';
+  }
+
+  function updateAdChoices() {
+    const choices = parser ? parser.adChoices($('f_code').value) : [];
+    $('dl_ad').innerHTML = choices.map((r) => `<option value="${esc(r.ad)}">${esc(r.ad)} → ${esc(r.label)}</option>`).join('');
+  }
 
   function formData() {
     const data = {};
@@ -298,7 +472,7 @@
   });
 
   $('backBtn').addEventListener('click', () => {
-    if (busySlots.size) return toast('Patiente, des photos sont en cours d\'envoi', true);
+    if (busySlots.size || tagBusy) return toast('Patiente, des photos sont en cours d\'envoi', true);
     if (dirty && !confirm('Quitter sans enregistrer les modifications ?')) return;
     fillSuggestions();
     renderList();
@@ -314,6 +488,190 @@
       toast('Article supprimé');
       renderList();
       show('listView');
+    } catch (err) { toast(err.message, true); }
+  });
+
+  // ---------- Étiquette ----------
+  function setOcrState(text, kind = '') {
+    $('ocrState').textContent = text;
+    $('ocrState').className = 'ocrstate' + (kind ? ' ' + kind : '');
+  }
+
+  function renderTag(localUrl) {
+    const url = localUrl || (current && current.tag_url);
+    $('tagPic').classList.toggle('filled', !!url);
+    $('tagPic').innerHTML = url ? `<img src="${esc(url)}" alt="Étiquette">` : '<div><span class="big">📷</span>Photo de l\'étiquette</div>';
+    const saved = !!(current && current.tag_url);
+    $('rereadBtn').classList.toggle('hidden', !url);
+    $('tagDelBtn').classList.toggle('hidden', !saved);
+    $('tagOrigBtn').classList.toggle('hidden', !saved);
+    if (saved) $('tagOrigBtn').href = current.tag_original;
+    $('tagBtn').textContent = url ? '📷 Changer la photo' : '📷 Photo de l\'étiquette';
+  }
+
+  $('tagPic').addEventListener('click', () => pickTag());
+  $('tagBtn').addEventListener('click', () => pickTag());
+  function pickTag() {
+    if (tagBusy) return;
+    $('tagInput').value = '';
+    $('tagInput').click();
+  }
+  $('tagInput').addEventListener('change', () => {
+    const file = $('tagInput').files[0];
+    if (file) handleTag(file);
+  });
+
+  $('rereadBtn').addEventListener('click', async () => {
+    if (tagBusy) return;
+    let src = lastTagFile;
+    if (!src && current && current.tag_url) {
+      try { src = await (await fetch(current.tag_url)).blob(); } catch { return toast('Impossible de recharger la photo', true); }
+    }
+    if (src) { tagBusy = true; try { await runOcr(src, true); } finally { tagBusy = false; } }
+  });
+
+  $('tagDelBtn').addEventListener('click', async () => {
+    if (!current || !confirm('Supprimer la photo de l\'étiquette ? Cette action est irréversible.')) return;
+    try {
+      setCurrent((await api(`/api/admin/articles/${current.id}/tag`, { method: 'DELETE' })).article);
+      lastTagFile = null;
+      renderTag();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  let lastTagFile = null;
+  async function handleTag(file) {
+    if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) return toast('Ce fichier n\'est pas une image', true);
+    tagBusy = true;
+    lastTagFile = file;
+    const localUrl = URL.createObjectURL(file);
+    renderTag(localUrl);
+    try {
+      // 1. Lecture de l'étiquette (dans le navigateur)
+      await runOcr(file, false);
+      // 2. Enregistrement de l'article puis de la photo
+      try { if (!current || dirty) await save(); } catch (err) { setOcrState(err.message, 'err'); return; }
+      const id = current.id;
+      setOcrState($('ocrState').textContent + ' · Envoi de la photo…', $('ocrState').className.replace('ocrstate', '').trim());
+      const body = await uploadImageSet(file, `a/${id}/t-${randomId()}`);
+      const res = await api(`/api/admin/articles/${id}/tag`, { method: 'POST', json: body });
+      if (current && current.id === id) setCurrent(res.article);
+      setOcrState($('ocrState').textContent.replace(' · Envoi de la photo…', ' · Photo enregistrée ✓'), $('ocrState').className.replace('ocrstate', '').trim());
+    } catch (err) {
+      setOcrState('Erreur : ' + err.message, 'err');
+    } finally {
+      tagBusy = false;
+      renderTag(current && current.tag_url ? null : localUrl);
+    }
+  }
+
+  let ocrWorker = null;
+  async function getOcrWorker() {
+    if (ocrWorker) return ocrWorker;
+    if (!window.Tesseract) {
+      await new Promise((resolve, reject) => {
+        const sc = document.createElement('script');
+        sc.src = TESSERACT_URL;
+        sc.onload = resolve;
+        sc.onerror = () => reject(new Error('module de lecture indisponible (connexion ?)'));
+        document.head.appendChild(sc);
+      });
+    }
+    ocrWorker = await Tesseract.createWorker('eng');
+    return ocrWorker;
+  }
+
+  // Prépare l'image : taille raisonnable + niveaux de gris (lecture plus fiable)
+  async function ocrImage(file) {
+    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bitmap.width * scale); c.height = Math.round(bitmap.height * scale);
+    const ctx = c.getContext('2d');
+    ctx.filter = 'grayscale(1) contrast(1.4)';
+    ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+    bitmap.close && bitmap.close();
+    return c;
+  }
+
+  async function runOcr(file, manual) {
+    try {
+      setOcrState('Chargement du lecteur d\'étiquette… (la 1re fois peut prendre quelques secondes)');
+      const worker = await getOcrWorker();
+      setOcrState('Lecture de l\'étiquette…');
+      const img = await ocrImage(file);
+      let { data } = await worker.recognize(img, { rotateAuto: true });
+      let text = (data && data.text || '').trim();
+      let res = parser.parse(text);
+      if (!res.code) {
+        // 2e essai : image tournée d'un quart de tour (étiquette photographiée de travers)
+        const r = document.createElement('canvas');
+        r.width = img.height; r.height = img.width;
+        const rc = r.getContext('2d');
+        rc.translate(r.width, 0); rc.rotate(Math.PI / 2); rc.drawImage(img, 0, 0);
+        const second = await worker.recognize(r);
+        const t2 = (second.data && second.data.text || '').trim();
+        const res2 = parser.parse(t2);
+        if (res2.code) { text = t2; res = res2; }
+      }
+      $('f_ocr').value = text;
+      dirty = true;
+      if (res.code) {
+        $('f_code').value = res.code;
+        if (res.ad) $('f_ad').value = res.ad;
+        applyDerived();
+        const msg = `Code lu : ${res.code}` + (res.ad ? ` · AD${res.ad}` : ' · année AD non lue, choisis-la ci-dessous');
+        setOcrState(msg + ' — vérifie les champs', res.ad ? 'ok' : 'warn');
+        if (!res.ad) $('f_ad').focus();
+      } else {
+        setOcrState(text ? 'Code non trouvé sur la photo : tape-le à la main (ou reprends une photo plus nette).' : 'Aucun texte lu : reprends une photo plus nette et bien éclairée.', 'warn');
+        if (!manual) $('f_code').focus();
+      }
+    } catch (err) {
+      setOcrState('Lecture automatique impossible (' + err.message + ') : tape le code à la main.', 'warn');
+    }
+  }
+
+  // ---------- Tables de correspondance ----------
+  let refsKind = 'gamme';
+  let refsDraft = [];
+  $('refsBtn').addEventListener('click', () => { openRefs('gamme'); show('refsView'); });
+  $('refsBackBtn').addEventListener('click', () => { fillSuggestions(); show('listView'); });
+  document.querySelectorAll('.refs-tabs [data-kind]').forEach((b) => b.addEventListener('click', () => openRefs(b.dataset.kind)));
+  function openRefs(kind) {
+    refsKind = kind;
+    refsDraft = refs[kind].map((r) => ({ ...r }));
+    document.querySelectorAll('.refs-tabs [data-kind]').forEach((b) => b.classList.toggle('active', b.dataset.kind === kind));
+    renderRefs();
+  }
+  function renderRefs() {
+    const isS = refsKind === 'saison';
+    $('refsHead').innerHTML = `<tr><th>Lettre</th>${isS ? '<th>Année AD</th>' : ''}<th>${isS ? 'Saison' : refsKind === 'gamme' ? 'Gamme' : 'Type'}</th><th></th></tr>`;
+    $('refsBody').innerHTML = refsDraft.map((r, i) => `<tr data-i="${i}">
+      <td style="width:80px"><input type="text" data-f="code" value="${esc(r.code)}" maxlength="5"></td>
+      ${isS ? `<td style="width:110px"><input type="text" data-f="ad" value="${esc(r.ad)}" maxlength="4" inputmode="numeric"></td>` : ''}
+      <td><input type="text" data-f="label" value="${esc(r.label)}"></td>
+      <td style="width:40px"><button class="btn danger small" data-del="${i}" title="Supprimer la ligne">✕</button></td></tr>`).join('');
+  }
+  $('refsBody').addEventListener('input', (e) => {
+    const tr = e.target.closest('tr');
+    if (tr && e.target.dataset.f) refsDraft[Number(tr.dataset.i)][e.target.dataset.f] = e.target.value;
+  });
+  $('refsBody').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-del]');
+    if (b) { refsDraft.splice(Number(b.dataset.del), 1); renderRefs(); }
+  });
+  $('refsAddBtn').addEventListener('click', () => {
+    refsDraft.push(refsKind === 'saison' ? { code: '', ad: '', label: '' } : { code: '', label: '' });
+    renderRefs();
+    const inputs = $('refsBody').querySelectorAll('tr:last-child input');
+    inputs[0] && inputs[0].focus();
+  });
+  $('refsSaveBtn').addEventListener('click', async () => {
+    try {
+      setRefs(await api('/api/admin/refs/' + refsKind, { method: 'PUT', json: { rows: refsDraft } }));
+      openRefs(refsKind);
+      toast('Table enregistrée');
     } catch (err) { toast(err.message, true); }
   });
 
@@ -397,32 +755,7 @@
     renderSlots();
     const id = current.id;
     try {
-      const rand = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
-      const folder = `a/${id}/${pos}-${rand}`;
-      const origExt = extensionFor(file);
-
-      setProgress(pos, 'Création des versions web…');
-      let web = null, thumb = null;
-      try {
-        web = await resize(file, WEB_MAX, WEB_QUALITY);
-        thumb = await resize(file, THUMB_MAX, THUMB_QUALITY);
-      } catch (err) {
-        console.warn('Redimensionnement impossible, seul l\'original sera utilisé', err);
-        toast('Ce navigateur ne sait pas lire ce format : l\'original sera affiché tel quel', true);
-      }
-
-      setProgress(pos, `Envoi de l'original (${(file.size / 1048576).toFixed(1)} Mo)…`);
-      await putBlob(`${folder}/original.${origExt}`, file, mimeFor(origExt, file));
-      const body = { folder, original_ext: origExt, original_name: file.name, original_size: file.size };
-      if (web) {
-        setProgress(pos, 'Envoi de la version web…');
-        body.web_ext = web.ext;
-        await putBlob(`${folder}/web.${web.ext}`, web.blob, web.blob.type);
-      }
-      if (thumb) {
-        body.thumb_ext = thumb.ext;
-        await putBlob(`${folder}/thumb.${thumb.ext}`, thumb.blob, thumb.blob.type);
-      }
+      const body = await uploadImageSet(file, `a/${id}/${pos}-${randomId()}`, (t) => setProgress(pos, t));
       setProgress(pos, 'Enregistrement…');
       const res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
       if (current && current.id === id) setCurrent(res.article);
@@ -433,6 +766,37 @@
       busySlots.delete(pos);
       if (current && current.id === id) renderSlots();
     }
+  }
+
+  function randomId() {
+    return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Envoie l'original + version web + miniature, renvoie les infos à enregistrer
+  async function uploadImageSet(file, folder, progress = () => {}) {
+    const origExt = extensionFor(file);
+    progress('Création des versions web…');
+    let web = null, thumb = null;
+    try {
+      web = await resize(file, WEB_MAX, WEB_QUALITY);
+      thumb = await resize(file, THUMB_MAX, THUMB_QUALITY);
+    } catch (err) {
+      console.warn('Redimensionnement impossible, seul l\'original sera utilisé', err);
+      toast('Ce navigateur ne sait pas lire ce format : l\'original sera affiché tel quel', true);
+    }
+    progress(`Envoi de l'original (${(file.size / 1048576).toFixed(1)} Mo)…`);
+    await putBlob(`${folder}/original.${origExt}`, file, mimeFor(origExt, file));
+    const body = { folder, original_ext: origExt, original_name: file.name, original_size: file.size };
+    if (web) {
+      progress('Envoi de la version web…');
+      body.web_ext = web.ext;
+      await putBlob(`${folder}/web.${web.ext}`, web.blob, web.blob.type);
+    }
+    if (thumb) {
+      body.thumb_ext = thumb.ext;
+      await putBlob(`${folder}/thumb.${thumb.ext}`, thumb.blob, thumb.blob.type);
+    }
+    return body;
   }
 
   async function putBlob(key, blob, type) {

@@ -4,7 +4,10 @@
 //   http://localhost:8787/site/        page d'accueil branchée sur l'API locale
 //   http://localhost:8787/site/catalogue-api.html
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import worker from '../src/index.js';
 import { makeEnv } from './mocks.mjs';
 
@@ -15,6 +18,16 @@ const SITE_DIR = new URL('../../', import.meta.url);
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, `http://localhost:${PORT}`);
+    // Test uniquement : OCR local avec le programme tesseract (même moteur que Tesseract.js)
+    if (url.pathname === '/__ocr' && req.method === 'POST') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const f = join(tmpdir(), `ocr-${Date.now()}.png`);
+      await writeFile(f, Buffer.concat(chunks));
+      const text = await new Promise((resolve) => execFile('tesseract', [f, '-'], (err, out) => resolve(err ? '' : out)));
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end(text);
+    }
     if (url.pathname.startsWith('/site/')) {
       const name = url.pathname.slice(6) || 'index.html';
       if (!/^[\w.-]+\.(html|png)$/.test(name)) { res.writeHead(404); return res.end(); }

@@ -227,11 +227,63 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
     type TEXT, num TEXT, collab TEXT, material TEXT, color TEXT, ad TEXT, ocr TEXT, front INTEGER NOT NULL DEFAULT 0,
     legacy_id TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   env.DB.raw.exec("INSERT INTO articles (code) VALUES ('ANCIEN')");
-  const a = await createArticle(env, { pic_tag: 'tag1', verif: 'Y' });
-  assert.equal(a.pic_tag, 'tag1');
+  const a = await createArticle(env, { verif: 'Y' });
   assert.equal(a.verif, 'Y');
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
-  assert.equal(articles.find((x) => x.code === 'ANCIEN').pic_tag, '');
+  assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 2);
+  assert.equal(h.version, 3);
+});
+
+test('les tables de correspondance sont pré-remplies et modifiables', async () => {
+  const env = makeEnv();
+  let refs = await (await call(env, 'GET', '/api/admin/refs')).json();
+  assert.equal(refs.gamme.length, 21);
+  assert.equal(refs.saison.length, 80);
+  assert.equal(refs.type.length, 11);
+  assert.deepEqual(refs.saison.find((r) => r.code === 'E' && r.ad === '2001'), { code: 'E', ad: '2001', label: '2002 S/S' });
+  assert.equal(refs.gamme.find((r) => r.code === 'H').label, 'COMME des GARÇONS HOMME');
+  assert.equal((await call(env, 'GET', '/api/admin/refs', { auth: false })).status, 401);
+
+  const types = [...refs.type, { code: 'x', label: "Chapeau d'été" }];
+  let r = await call(env, 'PUT', '/api/admin/refs/type', { json: { rows: types } });
+  assert.equal(r.status, 200);
+  refs = await r.json();
+  assert.equal(refs.type.length, 12);
+  assert.equal(refs.type.find((t) => t.code === 'X').label, "Chapeau d'été");
+  r = await call(env, 'PUT', '/api/admin/refs/saison', { json: { rows: [{ code: 'A', ad: '20xx', label: 'x' }] } });
+  assert.equal(r.status, 400);
+  r = await call(env, 'PUT', '/api/admin/refs/type', { json: { rows: [{ code: 'T', label: 'a' }, { code: 't', label: 'b' }] } });
+  assert.equal(r.status, 400);
+  // une base déjà remplie n'est pas ré-initialisée
+  assert.equal((await (await call(env, 'GET', '/api/admin/refs')).json()).type.length, 12);
+});
+
+test('photo de l\'étiquette : envoi, remplacement, privée, supprimée avec l\'article', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  async function sendTag(tag) {
+    const folder = `a/${a.id}/t-${tag}bbbbcccc`;
+    for (const [v, e] of [['original', 'jpg'], ['web', 'webp'], ['thumb', 'webp']]) {
+      const r = await call(env, 'PUT', `/api/admin/blobs/${folder}/${v}.${e}`, { body: Buffer.from(v + tag) });
+      assert.equal(r.status, 201);
+    }
+    const r = await call(env, 'POST', `/api/admin/articles/${a.id}/tag`, { json: { folder, original_ext: 'jpg', web_ext: 'webp', thumb_ext: 'webp', original_name: 'tag.jpg' } });
+    assert.equal(r.status, 200, await r.clone().text());
+    return { folder, article: (await r.json()).article };
+  }
+  const t1 = await sendTag('aaaa');
+  assert.equal(t1.article.tag_url, `${BASE}/img/${t1.folder}/web.webp`);
+  assert.equal(t1.article.tag_original, `${BASE}/img/${t1.folder}/original.jpg`);
+  const pub = (await (await call(env, 'GET', '/api/articles', { auth: false })).json()).articles[0];
+  assert.equal(pub.tag_url, undefined, 'étiquette non publique');
+  // mauvais emplacement
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag`, { json: { folder: `a/${a.id}/1-aaaabbbbcccc`, original_ext: 'jpg' } })).status, 400);
+  const t2 = await sendTag('dddd');
+  assert.ok(![...env.PHOTOS.map.keys()].some((k) => k.startsWith(t1.folder)), 'ancienne étiquette effacée');
+  await uploadPhoto(env, a.id, 1);
+  assert.equal(env.PHOTOS.map.size, 6);
+  assert.equal((await call(env, 'DELETE', `/api/admin/articles/${a.id}`)).status, 200);
+  assert.equal(env.PHOTOS.map.size, 0);
+  assert.ok(t2);
 });
