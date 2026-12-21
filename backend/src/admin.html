@@ -21,6 +21,12 @@
   .hidden { display: none !important; }
 
   header { position: sticky; top: 0; z-index: 10; background: #fff; border-bottom: 1px solid #e5e5e5; padding: 14px 20px; padding-top: calc(14px + env(safe-area-inset-top)); display: flex; align-items: center; gap: 12px; }
+  .ic { display: inline-flex; width: 1.15em; height: 1.15em; vertical-align: -0.2em; flex: none; }
+  .ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .btn .ic, .bigbtn .ic, .fab .ic { margin-right: 6px; }
+  .iconbtn .ic, .slot .acts .ic, td .ic { margin: 0; }
+  .tagpic .ic { width: 34px; height: 34px; display: block; margin: 0 auto 6px; color: #888; }
+  .slot .pic .ic { width: 22px; height: 22px; color: #aaa; }
   .installhint { background: #111; color: #fff; font-size: 14px; padding: 12px 14px; display: flex; gap: 10px; align-items: center; }
   .installhint b { font-weight: 600; }
   .installhint button { margin-left: auto; background: none; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; }
@@ -76,7 +82,6 @@
   .tagpic { aspect-ratio: 1; border: 2px dashed #c8c8c8; border-radius: 8px; background: #f5f5f5; display: flex; align-items: center; justify-content: center; text-align: center; color: #666; font-size: 14px; cursor: pointer; overflow: hidden; position: relative; padding: 8px; }
   .tagpic.filled { border-style: solid; border-color: #e5e5e5; padding: 0; }
   .tagpic img { width: 100%; height: 100%; object-fit: cover; }
-  .tagpic .big { font-size: 30px; display: block; margin-bottom: 4px; }
   .ocrstate { font-size: 14px; margin: 6px 0 10px; min-height: 20px; }
   .ocrstate.ok { color: #0a7a3d; } .ocrstate.warn { color: #a15c00; } .ocrstate.err { color: #b00020; }
   .derived input { background: #f7f7f7; }
@@ -138,8 +143,8 @@
   details.ocr summary { cursor: pointer; font-size: 14px; color: #666; padding: 6px 0; }
   .photoacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   #editView .slots { grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  #editView .slot .acts { padding: 4px; gap: 2px; }
-  #editView .slot .acts .btn { padding: 6px 8px; font-size: 14px; }
+  #editView .slot .acts { padding: 4px; gap: 4px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  #editView .slot .acts .btn { padding: 7px 0; font-size: 14px; display: flex; justify-content: center; }
   #editView .slot .info { display: none; }
   .bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-top: 1px solid #e5e5e5; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); }
   .bottombar .in { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
@@ -160,7 +165,7 @@
 <body>
 
 <div class="installhint hidden" id="installHint">
-  <span>📲 Installe l'admin comme une app : touche <b>Partager</b> <span aria-hidden="true">⬆︎</span> puis <b>« Sur l'écran d'accueil »</b>.</span>
+  <span>Installe l'admin comme une app : touche <b>Partager</b> <span class="ic" data-ic="share"></span> puis <b>« Sur l'écran d'accueil »</b>.</span>
   <button type="button" id="installHintClose">OK</button>
 </div>
 <header>
@@ -184,19 +189,19 @@
     <div class="toolbar">
       <input type="search" id="search" placeholder="Rechercher (code, nom, gamme, couleur…)">
       <button class="btn ghost" id="refsBtn" title="Gamme, saison, type">Tables de correspondance</button>
-      <button class="btn" id="newBtn">+ Nouvel article</button>
+      <button class="btn" id="newBtn"><span class="ic" data-ic="plus"></span>Nouvelle pièce</button>
     </div>
     <p class="count" id="count"></p>
     <div class="list" id="list"></div>
-    <button class="fab" id="fabNew">📷 Nouvelle pièce</button>
+    <button class="fab" id="fabNew"><span class="ic" data-ic="camera"></span>Nouvelle pièce</button>
   </section>
 
   <!-- Formulaire -->
   <section class="hidden" id="editView">
     <div class="ed-top">
-      <button class="iconbtn" id="backBtn" title="Retour à la liste">←</button>
+      <button class="iconbtn" id="backBtn" title="Retour à la liste" aria-label="Retour"><span class="ic" data-ic="back"></span></button>
       <h2 id="editTitle">Nouvelle pièce</h2>
-      <button class="iconbtn danger hidden" id="deleteBtn" title="Supprimer la pièce">🗑</button>
+      <button class="iconbtn danger hidden" id="deleteBtn" title="Supprimer la pièce" aria-label="Supprimer"><span class="ic" data-ic="trash"></span></button>
     </div>
 
     <!-- 1. Étiquette -->
@@ -206,7 +211,7 @@
         <div class="tagpic" id="tagPic" title="Photo de l'étiquette"></div>
         <div class="tagside">
           <div class="ocrstate" id="ocrState"></div>
-          <button class="bigbtn" type="button" id="tagBtn">📷 Photo de l'étiquette</button>
+          <button class="bigbtn" type="button" id="tagBtn"></button>
           <div class="smallacts" style="margin-top:8px">
             <button class="btn ghost small hidden" type="button" id="rereadBtn">Relire</button>
             <a class="btn ghost small hidden" id="tagOrigBtn" target="_blank" rel="noopener">Original</a>
@@ -273,8 +278,8 @@
     <div class="block">
       <h3>4 · Photos de la pièce</h3>
       <div class="photoacts">
-        <button class="bigbtn" type="button" id="camBtn">📷 Prendre une photo</button>
-        <button class="bigbtn ghost" type="button" id="multiBtn">🖼 Galerie</button>
+        <button class="bigbtn" type="button" id="camBtn"></button>
+        <button class="bigbtn ghost" type="button" id="multiBtn"><span class="ic" data-ic="image"></span>Galerie</button>
       </div>
       <div class="slots" id="slots"></div>
       <p class="hint">La 1re photo est la photo principale. Les originaux sont conservés en pleine qualité.</p>
@@ -287,7 +292,7 @@
       <div class="in">
         <div class="state" id="saveState"></div>
         <button class="bigbtn ghost" type="button" id="doneBtn">Terminé</button>
-        <button class="bigbtn" type="button" id="nextBtn">+ Suivante</button>
+        <button class="bigbtn" type="button" id="nextBtn"><span class="ic" data-ic="plus"></span>Suivante</button>
       </div>
     </div>
   </section>
@@ -295,7 +300,7 @@
   <!-- Tables de correspondance -->
   <section class="card hidden" id="refsView">
     <div class="form-head">
-      <button class="btn ghost small" id="refsBackBtn">← Retour</button>
+      <button class="btn ghost small" id="refsBackBtn"><span class="ic" data-ic="back"></span>Retour</button>
       <h2>Tables de correspondance</h2>
     </div>
     <p class="hint" style="margin:-8px 0 14px">Code étiquette = <b>gamme</b> (1re lettre) + <b>saison</b> (2e lettre, avec l'année AD) – <b>type</b> (lettre après le tiret) + numéro.</p>
@@ -306,7 +311,7 @@
     </div>
     <table class="refs"><thead id="refsHead"></thead><tbody id="refsBody"></tbody></table>
     <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap">
-      <button class="btn ghost small" id="refsAddBtn">+ Ajouter une ligne</button>
+      <button class="btn ghost small" id="refsAddBtn"><span class="ic" data-ic="plus"></span>Ajouter une ligne</button>
       <button class="btn small" id="refsSaveBtn">Enregistrer cette table</button>
     </div>
   </section>
@@ -522,6 +527,21 @@
   // LABEL-PARSER-END
 
   // ---------- Utilitaires ----------
+  // Icônes au trait (style iOS), sans émojis
+  const ICONS = {
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.2"/>',
+    image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    trash: '<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    back: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
+    left: '<path d="m15 18-6-6 6-6"/>',
+    right: '<path d="m9 18 6-6-6-6"/>',
+    close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+    share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/>',
+  };
+  const ic = (name) => `<span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[name]}</svg></span>`;
+  document.querySelectorAll('[data-ic]').forEach((el) => { el.outerHTML = ic(el.dataset.ic); });
+
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // Palette de couleurs : valeur enregistrée (anglais, comme les fiches existantes) → nom affiché + pastille
@@ -682,7 +702,7 @@
     $('f_front').checked = article ? article.front === 'Y' : false;
     syncColorOther();
     $('f_ocr').closest('details').open = false;
-    setSaveState(article ? 'Enregistré ✓' : '', 'ok');
+    setSaveState(article ? 'Enregistré' : '', 'ok');
     setOcrState(article ? '' : 'Commence par photographier l\'étiquette.');
     updateAdChoices();
     renderChips();
@@ -816,7 +836,7 @@
 
   function updateAdChoices() {
     const choices = parser ? parser.adChoices($('f_code').value) : [];
-    $('dl_ad').innerHTML = choices.map((r) => `<option value="${esc(r.ad)}">${esc(r.ad)} → ${esc(r.label)}</option>`).join('');
+    $('dl_ad').innerHTML = choices.map((r) => `<option value="${esc(r.ad)}">${esc(r.ad)} : ${esc(r.label)}</option>`).join('');
   }
 
   function formData() {
@@ -844,7 +864,7 @@
         ? await api('/api/admin/articles/' + current.id, { method: 'PUT', json: data })
         : await api('/api/admin/articles', { method: 'POST', json: data });
       setCurrent(res.article);
-      setSaveState(dirty ? 'Modifications…' : 'Enregistré ✓', dirty ? '' : 'ok');
+      setSaveState(dirty ? 'Modifications…' : 'Enregistré', dirty ? '' : 'ok');
       $('deleteBtn').classList.remove('hidden');
       $('editTitle').textContent = current.name || current.code || 'Pièce #' + current.id;
     } catch (err) {
@@ -901,13 +921,13 @@
   function renderTag(localUrl) {
     const url = localUrl || (current && current.tag_url);
     $('tagPic').classList.toggle('filled', !!url);
-    $('tagPic').innerHTML = url ? `<img src="${esc(url)}" alt="Étiquette">` : '<div><span class="big">📷</span>Photo de l\'étiquette</div>';
+    $('tagPic').innerHTML = url ? `<img src="${esc(url)}" alt="Étiquette">` : `<div>${ic('camera')}Étiquette</div>`;
     const saved = !!(current && current.tag_url);
     $('rereadBtn').classList.toggle('hidden', !url);
     $('tagDelBtn').classList.toggle('hidden', !saved);
     $('tagOrigBtn').classList.toggle('hidden', !saved);
     if (saved) $('tagOrigBtn').href = current.tag_original;
-    $('tagBtn').textContent = url ? '📷 Reprendre la photo' : '📷 Photo de l\'étiquette';
+    $('tagBtn').innerHTML = ic('camera') + (url ? 'Reprendre la photo' : 'Photo de l\'étiquette');
     $('tagBtn').classList.toggle('ghost', !!url);
   }
 
@@ -995,7 +1015,7 @@
       dirty = true;
       await save(true);
       renderSummary(!(best && ad && $('f_saison').value.trim()));
-      setOcrState($('ocrState').textContent.replace(' — vérifie puis enregistre', ' ✓'), $('ocrState').className.replace('ocrstate', '').trim());
+      setOcrState($('ocrState').textContent.replace(' — vérifie puis enregistre', ''), $('ocrState').className.replace('ocrstate', '').trim());
       if (best && ad) $('f_name').scrollIntoView({ behavior: 'smooth', block: 'center' });
     } catch (err) {
       setOcrState('Lecture automatique impossible (' + err.message + ') : tape le code à la main.', 'warn');
@@ -1021,7 +1041,7 @@
       <td style="width:80px"><input type="text" data-f="code" value="${esc(r.code)}" maxlength="5"></td>
       ${isS ? `<td style="width:110px"><input type="text" data-f="ad" value="${esc(r.ad)}" maxlength="4" inputmode="numeric"></td>` : ''}
       <td><input type="text" data-f="label" value="${esc(r.label)}"></td>
-      <td style="width:40px"><button class="btn danger small" data-del="${i}" title="Supprimer la ligne">✕</button></td></tr>`).join('');
+      <td style="width:40px"><button class="btn danger small" data-del="${i}" title="Supprimer la ligne" aria-label="Supprimer">${ic('close')}</button></td></tr>`).join('');
   }
   $('refsBody').addEventListener('input', (e) => {
     const tr = e.target.closest('tr');
@@ -1057,21 +1077,21 @@
         <div class="slot ${thumb ? 'filled' : ''}" data-pos="${pos}">
           <div class="pic" data-act="pick">
             <span class="pos">${pos}</span>
-            ${thumb ? `<img src="${esc(thumb)}" alt="">` : '+'}
+            ${thumb ? `<img src="${esc(thumb)}" alt="">` : ic('plus')}
             ${busy ? `<div class="progress" id="prog_${pos}">Préparation…</div>` : ''}
           </div>
           ${thumb ? `
             <div class="acts">
-              <button class="btn ghost small" data-act="left" ${pos === 1 ? 'disabled' : ''} title="Déplacer avant">←</button>
-              <button class="btn danger small" data-act="del" title="Supprimer">✕</button>
-              <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer après">→</button>
+              <button class="btn ghost small" data-act="left" ${pos === 1 ? 'disabled' : ''} title="Déplacer avant" aria-label="Déplacer avant">${ic('left')}</button>
+              <button class="btn danger small" data-act="del" title="Supprimer" aria-label="Supprimer">${ic('close')}</button>
+              <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer après" aria-label="Déplacer après">${ic('right')}</button>
             </div>
             <div class="info">${esc(name || '')}${size ? ' · ' + (size / 1048576).toFixed(1) + ' Mo' : ''}</div>` : ''}
         </div>`);
     }
     $('slots').innerHTML = html.join('');
     const n = freeSlots().length;
-    $('camBtn').textContent = n === 6 ? '📷 Prendre une photo' : n ? `📷 Photo suivante (${6 - n}/6)` : '📷 6 photos max';
+    $('camBtn').innerHTML = ic('camera') + (n === 6 ? 'Photo' : n ? `Photo <span style="opacity:.6;margin-left:6px">${6 - n}/6</span>` : 'Complet');
     $('camBtn').disabled = n === 0;
     $('multiBtn').disabled = n === 0;
   }
@@ -1143,7 +1163,7 @@
       setProgress(pos, 'Enregistrement…');
       const res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
       if (current && current.id === id) setCurrent(res.article);
-      setSaveState(`Photo ${pos} enregistrée ✓`, 'ok');
+      setSaveState(`Photo ${pos} enregistrée`, 'ok');
     } catch (err) {
       toast(`Photo ${pos} : ${err.message}`, true);
     } finally {

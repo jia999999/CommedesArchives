@@ -36,6 +36,7 @@
             opacity: .55; transition: opacity .2s;
         }
         .admin-fab:hover, .admin-fab:active { opacity: 1; }
+        .admin-fab svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
         .admin-edit { display: inline-block; margin-top: 18px; font-size: 13px; color: #888; text-decoration: underline; }
         .header {
             background: white;
@@ -661,7 +662,7 @@
         </div>
     </div>
 
-    <a class="admin-fab" id="adminLink" href="#" title="Administration">⚙ Admin</a>
+    <a class="admin-fab" id="adminLink" href="#" title="Administration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Admin</a>
 
     <div class="container">
         <div class="loading" id="loading">
