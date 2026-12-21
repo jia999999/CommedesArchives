@@ -1,2 +1,2 @@
-import
-# "test" sur la première ligne = simulation ; "import" = import réel (relançable sans doublon).
+etiquettes
+# "test" = simulation ; "import" = import réel ; "etiquettes" = photos d'étiquettes.
