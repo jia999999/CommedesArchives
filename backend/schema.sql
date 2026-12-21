@@ -54,3 +54,11 @@ CREATE TABLE IF NOT EXISTS refs (
   label TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (kind, code, ad)
 );
+
+-- Compteur de lectures OCR par mois (garde-fou : Google gratuit jusqu'à 1 000 / mois)
+CREATE TABLE IF NOT EXISTS ocr_usage (
+  month  TEXT NOT NULL,   -- AAAA-MM (UTC, comme la facturation Google)
+  engine TEXT NOT NULL,
+  count  INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (month, engine)
+);

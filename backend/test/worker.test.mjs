@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 6);
+  assert.equal(h.version, 7);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
@@ -362,6 +362,43 @@ test('lecture de l\'étiquette par Google Vision, avec secours IA', async () => 
     out = await (await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?engine=ai`)).json();
     assert.equal(out.engine, 'ai');
     assert.equal((await (await call(env, 'GET', '/api/health', { auth: false })).json()).ocr, 'google');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('garde-fou : au-delà de la limite mensuelle, Google n\'est plus appelé', async () => {
+  const realFetch = globalThis.fetch;
+  let googleCalls = 0;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).startsWith('https://vision.googleapis.com/')) {
+      googleCalls++;
+      return new Response(JSON.stringify({ responses: [{ fullTextAnnotation: { text: 'HN-T048 AD2004' } }] }));
+    }
+    return realFetch(url, init);
+  };
+  try {
+    const env = makeEnv({ GOOGLE_VISION_KEY: 'k', GOOGLE_MONTHLY_LIMIT: '2', AI: { run: async () => ({ response: '{"code":"HN-T048","ad":"2004","text":"ia"}' }) } });
+    const a = await createArticle(env);
+    const folder = `a/${a.id}/t-aaaabbbbcccc`;
+    for (const [v, e] of [['original', 'jpg'], ['web', 'webp']]) await call(env, 'PUT', `/api/admin/blobs/${folder}/${v}.${e}`, { body: Buffer.from('IMG' + v) });
+    await call(env, 'POST', `/api/admin/articles/${a.id}/tag`, { json: { folder, original_ext: 'jpg', web_ext: 'webp' } });
+    const read = async () => (await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`)).json();
+    assert.equal((await read()).engine, 'google');
+    assert.equal((await read()).engine, 'google');
+    const third = await read();
+    assert.equal(third.engine, 'ai');
+    assert.match(third.fallback, /limite mensuelle/);
+    assert.equal(googleCalls, 2);
+    const u = await (await call(env, 'GET', '/api/admin/ocr-usage')).json();
+    assert.equal(u.google, 2);
+    assert.equal(u.ai, 1);
+    assert.equal(u.google_limit, 2);
+    // la limite ne peut jamais dépasser 1 000
+    const env2 = makeEnv({ GOOGLE_VISION_KEY: 'k', GOOGLE_MONTHLY_LIMIT: '5000' });
+    assert.equal((await (await call(env2, 'GET', '/api/admin/ocr-usage')).json()).google_limit, 1000);
+    const env3 = makeEnv({ GOOGLE_VISION_KEY: 'k' });
+    assert.equal((await (await call(env3, 'GET', '/api/admin/ocr-usage')).json()).google_limit, 900);
   } finally {
     globalThis.fetch = realFetch;
   }

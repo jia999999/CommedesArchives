@@ -213,6 +213,7 @@
   let refs = { gamme: [], saison: [], type: [] };
   let parser = null;
   let tagBusy = false;
+  let ocrUsageText = '';
 
 // LABEL-PARSER-START
   // Lecture du code étiquette Comme des Garçons dans un texte OCR.
@@ -354,7 +355,8 @@
 
   // ---------- Liste ----------
   async function loadList() {
-    const [data, r] = await Promise.all([api('/api/admin/articles'), api('/api/admin/refs')]);
+    const [data, r, u] = await Promise.all([api('/api/admin/articles'), api('/api/admin/refs'), api('/api/admin/ocr-usage').catch(() => null)]);
+    ocrUsageText = u && u.google_enabled ? `Lectures Google ce mois : ${u.google}/${u.google_limit} gratuites` : '';
     articles = data.articles;
     setRefs(r);
     fillSuggestions();
@@ -393,6 +395,7 @@
     const q = $('search').value.trim().toLowerCase();
     const shown = !q ? articles : articles.filter((a) => FIELDS.some((f) => String(a[f] || '').toLowerCase().includes(q)));
     $('count').textContent = `${shown.length} article${shown.length > 1 ? 's' : ''}` + (q ? ` sur ${articles.length}` : '');
+    if (ocrUsageText) $('count').textContent += ' · ' + ocrUsageText;
     $('list').innerHTML = shown.map((a) => `
       <div class="item" data-id="${a.id}">
         <div class="ph">${a.thumb_1 ? `<img src="${esc(a.thumb_1)}" alt="" loading="lazy">` : 'Pas de photo'}</div>

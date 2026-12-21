@@ -29,7 +29,7 @@ export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 6;
+const API_VERSION = 7;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 
@@ -73,6 +73,23 @@ async function readLabelWithAI(env, bytes, contentType, model = DEFAULT_OCR_MODE
     : out?.choices?.[0]?.message?.content ?? JSON.stringify(out);
   const parsed = parseAiJson(raw);
   return { engine: 'ai', model, ms: Date.now() - t0, raw, code: parsed.code || '', ad: String(parsed.ad || '').replace(/\D/g, '').slice(0, 4), text: parsed.text || raw, usage: out?.usage };
+}
+
+// Garde-fou : nombre maximum de lectures Google par mois (1 000 gratuites chez Google, marge de sécurité)
+const GOOGLE_MONTHLY_LIMIT_DEFAULT = 900;
+const monthKey = () => new Date().toISOString().slice(0, 7);
+function googleLimit(env) {
+  const n = Number(env.GOOGLE_MONTHLY_LIMIT);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 1000) : GOOGLE_MONTHLY_LIMIT_DEFAULT;
+}
+async function ocrUsage(env, engine) {
+  const row = await env.DB.prepare('SELECT count FROM ocr_usage WHERE month = ? AND engine = ?').bind(monthKey(), engine).first();
+  return row ? row.count : 0;
+}
+async function countOcr(env, engine) {
+  await env.DB.prepare(
+    'INSERT INTO ocr_usage (month, engine, count) VALUES (?, ?, 1) ON CONFLICT(month, engine) DO UPDATE SET count = count + 1'
+  ).bind(monthKey(), engine).run();
 }
 
 // OCR Google Cloud Vision (le même moteur de Google qu'AppSheet) — clé dans le secret GOOGLE_VISION_KEY
@@ -356,16 +373,29 @@ async function adminRoute(request, env, url, path, method) {
     try {
       if (engine === 'google') {
         if (!env.GOOGLE_VISION_KEY) throw new HttpError(400, 'Clé Google Vision non configurée');
-        try {
-          return json(await readLabelWithGoogle(env, bytes));
-        } catch (err) {
-          // Secours : IA Cloudflare si Google ne répond pas (quota, clé…)
-          if (!env.AI) throw err;
-          const out = await readLabelWithAI(env, bytes, type, model);
-          return json({ ...out, fallback: String(err.message || err) });
+        const used = await ocrUsage(env, 'google');
+        const limit = googleLimit(env);
+        let reason;
+        if (used >= limit) {
+          reason = `limite mensuelle Google atteinte (${used}/${limit}) : lecture par l'IA Cloudflare, gratuite`;
+        } else {
+          try {
+            // Compté avant l'appel : même une requête qui échoue chez Google est comptée
+            await countOcr(env, 'google');
+            return json({ ...(await readLabelWithGoogle(env, bytes)), usage_month: { used: used + 1, limit } });
+          } catch (err) {
+            reason = String(err.message || err);
+          }
         }
+        // Secours : IA Cloudflare (quota, clé, limite atteinte…)
+        if (!env.AI) throw new HttpError(503, reason);
+        const out = await readLabelWithAI(env, bytes, type, model);
+        await countOcr(env, 'ai');
+        return json({ ...out, fallback: reason, usage_month: { used, limit } });
       }
-      return json(await readLabelWithAI(env, bytes, type, model));
+      const out = await readLabelWithAI(env, bytes, type, model);
+      await countOcr(env, 'ai');
+      return json(out);
     } catch (err) {
       if (err instanceof HttpError) throw err;
       throw new HttpError(502, 'Lecture IA impossible : ' + (err && err.message || err));
@@ -393,6 +423,11 @@ async function adminRoute(request, env, url, path, method) {
       await deleteKeys(env, tagKeys(old).filter((k) => !keep.has(k)));
       return json({ article: await getArticle(env, url, id, { admin: true }) });
     }
+  }
+
+  // Compteur de lectures du mois
+  if (method === 'GET' && path === '/api/admin/ocr-usage') {
+    return json({ month: monthKey(), google: await ocrUsage(env, 'google'), ai: await ocrUsage(env, 'ai'), google_limit: googleLimit(env), google_enabled: !!env.GOOGLE_VISION_KEY });
   }
 
   // Tables de correspondance (gamme, saison, type)
