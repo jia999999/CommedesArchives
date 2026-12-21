@@ -1,0 +1,23 @@
+# Exploration en lecture seule de l'app AppSheet (tables de référence).
+# Se lance quand backend/migration/explorer.txt est modifié sur la branche cloudflare-migration.
+name: Exploration AppSheet
+
+on:
+  push:
+    branches: [cloudflare-migration, main]
+    paths: ['backend/migration/explorer.txt']
+  workflow_dispatch:
+
+jobs:
+  explorer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Explorer
+        env:
+          APPSHEET_KEY: ${{ secrets.APPSHEET_KEY }}
+        run: node backend/migration/explore-appsheet.mjs
