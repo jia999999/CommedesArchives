@@ -220,3 +220,18 @@ test('la page /admin est servie et / y redirige', async () => {
   assert.equal(r.status, 302);
   assert.equal((await call(env, 'GET', '/inconnu', { auth: false })).status, 404);
 });
+
+test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automatiquement', async () => {
+  const env = makeEnv();
+  env.DB.raw.exec(`CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT, name TEXT, gamme TEXT, saison TEXT,
+    type TEXT, num TEXT, collab TEXT, material TEXT, color TEXT, ad TEXT, ocr TEXT, front INTEGER NOT NULL DEFAULT 0,
+    legacy_id TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), updated_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  env.DB.raw.exec("INSERT INTO articles (code) VALUES ('ANCIEN')");
+  const a = await createArticle(env, { pic_tag: 'tag1', verif: 'Y' });
+  assert.equal(a.pic_tag, 'tag1');
+  assert.equal(a.verif, 'Y');
+  const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
+  assert.equal(articles.find((x) => x.code === 'ANCIEN').pic_tag, '');
+  const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
+  assert.equal(h.version, 2);
+});

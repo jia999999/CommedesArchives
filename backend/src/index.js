@@ -23,7 +23,8 @@
 import ADMIN_HTML from './admin.html';
 import SCHEMA_SQL from '../schema.sql';
 
-export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
+export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
+const API_VERSION = 2;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // le plan gratuit refuse les requêtes > 100 Mo
@@ -63,6 +64,13 @@ function ensureSchema(env) {
       .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n')
       .split(';').map((x) => x.trim()).filter(Boolean);
     ready = env.DB.batch(statements.map((sql) => env.DB.prepare(sql)))
+      .then(async () => {
+        // Ajoute les colonnes apparues après la création de la base
+        const { results } = await env.DB.prepare('PRAGMA table_info(articles)').all();
+        const have = new Set(results.map((c) => c.name));
+        const missing = FIELDS.filter((f) => !have.has(f));
+        if (missing.length) await env.DB.batch(missing.map((f) => env.DB.prepare(`ALTER TABLE articles ADD COLUMN ${f} TEXT`)));
+      })
       .catch((err) => { schemaReady.delete(env.DB); throw err; });
     schemaReady.set(env.DB, ready);
   }
@@ -94,6 +102,9 @@ async function route(request, env) {
   }
   if ((method === 'GET' || method === 'HEAD') && path.startsWith('/img/')) {
     return serveImage(request, env, decodeURIComponent(url.pathname.slice(5)));
+  }
+  if (method === 'GET' && path === '/api/health') {
+    return json({ ok: true, version: API_VERSION, fields: FIELDS }, 200, publicCors(env));
   }
   if (method === 'GET' && path === '/api/articles') {
     const articles = await listArticles(env, url, { admin: false });

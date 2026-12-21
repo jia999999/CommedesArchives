@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS articles (
   color      TEXT,
   ad         TEXT,
   ocr        TEXT,
+  pic_tag    TEXT,
+  verif      TEXT,
   front      INTEGER NOT NULL DEFAULT 0,   -- 1 = affiché sur la page d'accueil
   legacy_id  TEXT,                         -- identifiant de la ligne AppSheet d'origine (migration)
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

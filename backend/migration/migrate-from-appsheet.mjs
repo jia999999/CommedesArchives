@@ -29,7 +29,7 @@ const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
 const LIMIT = Number((args.find((a) => a.startsWith('--limit=')) || '').split('=')[1]) || Infinity;
 
-const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
+const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
 const WEB_MAX = 2000, THUMB_MAX = 700;
 
 function fail(msg) { console.error('✗ ' + msg); process.exit(1); }
@@ -187,7 +187,7 @@ async function main() {
 
     try {
       const data = { legacy_id: legacyId, front: lc.front };
-      for (const f of FIELDS) data[f] = lc[f] ?? null;
+      for (const f of FIELDS) data[f] = lc[f] == null ? null : (typeof lc[f] === 'object' ? JSON.stringify(lc[f]) : String(lc[f]));
       const { article } = await api('/api/admin/articles', { method: 'POST', json: data });
       report.created++;
       if (legacyId) existing.add(legacyId);

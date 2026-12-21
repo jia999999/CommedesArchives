@@ -113,6 +113,8 @@
         <div class="field"><label for="f_material">Matériau</label><input type="text" id="f_material" name="material" list="dl_material"></div>
         <div class="field"><label for="f_color">Couleur</label><input type="text" id="f_color" name="color" list="dl_color"></div>
         <div class="field"><label for="f_ad">AD</label><input type="text" id="f_ad" name="ad"></div>
+        <div class="field"><label for="f_pic_tag">Pic tag</label><input type="text" id="f_pic_tag" name="pic_tag"></div>
+        <div class="field"><label for="f_verif">Vérif</label><input type="text" id="f_verif" name="verif"></div>
         <div class="field wide"><label for="f_ocr">OCR</label><textarea id="f_ocr" name="ocr" rows="3"></textarea></div>
         <div class="field wide"><label class="check"><input type="checkbox" id="f_front" name="front"> Afficher sur la page d'accueil</label></div>
       </div>
@@ -138,7 +140,7 @@
 
 <script>
 (() => {
-  const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
+  const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'pic_tag', 'verif'];
   const SUGGEST = ['gamme', 'saison', 'type', 'collab', 'material', 'color'];
   const WEB_MAX = 2000, WEB_QUALITY = 0.88;
   const THUMB_MAX = 700, THUMB_QUALITY = 0.82;
