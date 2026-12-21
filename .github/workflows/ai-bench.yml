@@ -1,0 +1,33 @@
+# Compare les modèles d'IA Cloudflare sur les vraies étiquettes (lecture seule).
+# Se lance quand backend/ocr-bench/ai-models.txt change sur la branche cloudflare-migration.
+name: Banc d'essai IA étiquettes
+
+on:
+  push:
+    branches: [cloudflare-migration]
+    paths: ['backend/ocr-bench/ai-models.txt']
+  workflow_dispatch:
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Attendre le déploiement du serveur
+        run: |
+          for i in $(seq 1 30); do
+            v=$(curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/api/health | grep -o '"version":[0-9]*' | cut -d: -f2)
+            echo "version serveur : $v"; [ "$v" -ge 4 ] && exit 0; sleep 20
+          done; exit 1
+      - name: Banc d'essai IA
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
+        run: node ocr-bench/ai-bench.mjs

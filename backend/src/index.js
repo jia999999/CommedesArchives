@@ -23,14 +23,68 @@
 import ADMIN_HTML from './admin.html';
 import SCHEMA_SQL from '../schema.sql';
 import REFS_SEED from './refs-seed.json';
+import { Buffer } from 'node:buffer';
 
 export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 3;
+const API_VERSION = 4;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
+
+// ---------- Lecture des étiquettes par l'IA de Cloudflare ----------
+export const OCR_MODELS = [
+  '@cf/meta/llama-4-scout-17b-16e-instruct',
+  '@cf/mistralai/mistral-small-3.1-24b-instruct',
+  '@cf/google/gemma-3-12b-it',
+  '@cf/meta/llama-3.2-11b-vision-instruct',
+];
+export const DEFAULT_OCR_MODEL = OCR_MODELS[0];
+const OCR_PROMPT = `This is a photo of a COMME des GARÇONS garment care label. It contains Japanese and English text.
+1. Find the product number (品番). It always has this exact shape: one character (letter or digit), one letter, a hyphen, one letter, three digits. Examples: HN-T048, 1F-B006, PG-K507, YE-T006. Read it very carefully, character by character (0 is a digit, O is a letter).
+2. Find the year printed as "AD" followed by four digits (example: AD2004).
+3. Transcribe all the text you can read on the label, line by line, keeping the Japanese.
+Reply ONLY with JSON: {"code": "...", "ad": "....", "text": "..."}. Use "" when something is not visible.`;
+
+async function readLabelWithAI(env, bytes, contentType, model = DEFAULT_OCR_MODEL) {
+  if (!env.AI) throw new HttpError(500, 'IA non configurée (binding AI manquant)');
+  if (!OCR_MODELS.includes(model)) throw new HttpError(400, 'Modèle inconnu');
+  const dataUrl = `data:${contentType};base64,${Buffer.from(bytes).toString('base64')}`;
+  const run = (input) => env.AI.run(model, input);
+  let out;
+  const t0 = Date.now();
+  if (model.includes('llama-3.2-11b-vision')) {
+    const input = { messages: [{ role: 'user', content: OCR_PROMPT }], image: dataUrl, max_tokens: 700, temperature: 0 };
+    try { out = await run(input); } catch (err) {
+      if (!/agree/i.test(String(err && err.message))) throw err;
+      await run({ prompt: 'agree' }); // licence Meta acceptée une fois pour toutes
+      out = await run(input);
+    }
+  } else {
+    out = await run({
+      messages: [{ role: 'user', content: [{ type: 'text', text: OCR_PROMPT }, { type: 'image_url', image_url: { url: dataUrl } }] }],
+      max_tokens: 700,
+      temperature: 0,
+    });
+  }
+  const raw = typeof out === 'string' ? out
+    : out?.response != null ? (typeof out.response === 'string' ? out.response : JSON.stringify(out.response))
+    : out?.choices?.[0]?.message?.content ?? JSON.stringify(out);
+  const parsed = parseAiJson(raw);
+  return { model, ms: Date.now() - t0, raw, code: parsed.code || '', ad: String(parsed.ad || '').replace(/\D/g, '').slice(0, 4), text: parsed.text || raw, usage: out?.usage };
+}
+
+export function parseAiJson(raw) {
+  const s = String(raw || '').replace(/```(?:json)?/gi, '');
+  const m = s.match(/\{[\s\S]*\}/);
+  if (m) {
+    try { return JSON.parse(m[0]); } catch { /* texte libre */ }
+    const field = (k) => (m[0].match(new RegExp(`"${k}"\\s*:\\s*"([^"]*)"`)) || [])[1];
+    return { code: field('code'), ad: field('ad'), text: field('text') };
+  }
+  return { text: s };
+}
 const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // le plan gratuit refuse les requêtes > 100 Mo
 
 // a/<article>/<position>-<aléatoire>/<version>.<extension>
@@ -260,6 +314,27 @@ async function adminRoute(request, env, url, path, method) {
         await deleteKeys(env, photoKeys(old).filter((k) => !keep.has(k)));
       }
       return json({ article: await getArticle(env, url, id, { admin: true }) });
+    }
+  }
+
+  // Lecture de l'étiquette enregistrée par l'IA : POST /api/admin/articles/:id/tag/read[?model=…]
+  if (method === 'POST' && (m = path.match(/^\/api\/admin\/articles\/(\d+)\/tag\/read$/))) {
+    const id = Number(m[1]);
+    const a = await env.DB.prepare('SELECT tag_original, tag_web FROM articles WHERE id = ?').bind(id).first();
+    if (!a) throw new HttpError(404, 'Article introuvable');
+    if (!a.tag_web) throw new HttpError(400, 'Pas de photo d\'étiquette');
+    // Version web (2000 px max) : assez nette pour lire, assez légère pour l'IA
+    const key = a.tag_web;
+    const obj = await env.PHOTOS.get(key);
+    if (!obj) throw new HttpError(404, 'Photo introuvable');
+    const bytes = new Uint8Array(await obj.arrayBuffer());
+    const type = obj.httpMetadata?.contentType || 'image/jpeg';
+    const model = url.searchParams.get('model') || DEFAULT_OCR_MODEL;
+    try {
+      return json(await readLabelWithAI(env, bytes, type, model));
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      throw new HttpError(502, 'Lecture IA impossible : ' + (err && err.message || err));
     }
   }
 

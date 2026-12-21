@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 3);
+  assert.equal(h.version, 4);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
@@ -286,4 +286,46 @@ test('photo de l\'étiquette : envoi, remplacement, privée, supprimée avec l\'
   assert.equal((await call(env, 'DELETE', `/api/admin/articles/${a.id}`)).status, 200);
   assert.equal(env.PHOTOS.map.size, 0);
   assert.ok(t2);
+});
+
+test('lecture de l\'étiquette par l\'IA (simulée)', async () => {
+  const calls = [];
+  const env = makeEnv({
+    AI: {
+      async run(model, input) {
+        calls.push({ model, input });
+        if (model.includes('llama-3.2') && !calls.some((c) => c.input.prompt === 'agree')) throw new Error('5016: Prior to using this model, you must submit the prompt "agree"');
+        if (input.prompt === 'agree') return { response: 'ok' };
+        return model.includes('gemma')
+          ? { choices: [{ message: { content: '```json\n{"code": "HN-T048", "ad": "AD2004", "text": "品番 HN-T048"}\n```' } }] }
+          : { response: '{"code":"HN-T048","ad":"2004","text":"品番\\nHN-T048\\nAD2004"}' };
+      },
+    },
+  });
+  const a = await createArticle(env);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`)).status, 400, 'sans photo');
+  const folder = `a/${a.id}/t-aaaabbbbcccc`;
+  for (const [v, e] of [['original', 'jpg'], ['web', 'webp']]) await call(env, 'PUT', `/api/admin/blobs/${folder}/${v}.${e}`, { body: Buffer.from('IMG' + v) });
+  await call(env, 'POST', `/api/admin/articles/${a.id}/tag`, { json: { folder, original_ext: 'jpg', web_ext: 'webp' } });
+
+  let r = await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`);
+  assert.equal(r.status, 200, await r.clone().text());
+  let out = await r.json();
+  assert.equal(out.code, 'HN-T048');
+  assert.equal(out.ad, '2004');
+  assert.match(out.text, /品番/);
+  const sent = calls.at(-1).input.messages[0].content[1].image_url.url;
+  assert.equal(sent, 'data:image/webp;base64,' + Buffer.from('IMGweb').toString('base64'));
+
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?model=${encodeURIComponent('@cf/google/gemma-3-12b-it')}`);
+  out = await r.json();
+  assert.equal(out.code, 'HN-T048');
+  assert.equal(out.ad, '2004');
+
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?model=${encodeURIComponent('@cf/meta/llama-3.2-11b-vision-instruct')}`);
+  assert.equal(r.status, 200);
+  assert.ok(calls.some((c) => c.input.prompt === 'agree'), 'licence acceptée automatiquement');
+
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read?model=autre`)).status, 400);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/tag/read`, { auth: false })).status, 401);
 });

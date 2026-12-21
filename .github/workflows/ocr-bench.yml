@@ -4,7 +4,7 @@ name: Banc d'essai OCR
 on:
   push:
     branches: [cloudflare-migration]
-    paths: ['backend/ocr-bench/**']
+    paths: ['backend/ocr-bench/bench.mjs']
   workflow_dispatch:
 
 jobs:

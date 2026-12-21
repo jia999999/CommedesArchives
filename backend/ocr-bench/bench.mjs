@@ -170,7 +170,7 @@ async function main() {
     return { code, wrong, ad, ms: Math.round(totalMs / prepared.length) };
   }
   const top = table.slice(0, 6).map((t) => t.key);
-  const candidates = [
+  const candidatesAll = [
     top.slice(0, 2), top.slice(0, 3), top.slice(0, 4),
     ['gray/eng+jpn', 'gray/eng-whitelist'],
     ['gray/eng+jpn', 'gray/eng-whitelist', 'bw/eng-whitelist'],
@@ -179,6 +179,7 @@ async function main() {
     ['gray/eng+jpn', 'gray/eng-whitelist', 'bw/eng-whitelist', 'gray90/eng-whitelist', 'gray270/eng-whitelist', 'gray180/eng-whitelist'],
     ['gray/eng', 'gray/eng-whitelist', 'bw/eng-whitelist'],
   ];
+  const candidates = candidatesAll.filter((c) => c.every((k) => byKey.has(k)));
   console.log('\n===== CASCADES (on passe au réglage suivant si le code n\'est pas trouvé) =====');
   for (const c of candidates) {
     const r = cascade(c);

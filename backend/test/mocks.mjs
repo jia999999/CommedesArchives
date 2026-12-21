@@ -56,7 +56,7 @@ export function mockR2() {
       const m = meta(key, o);
       const inm = opts.onlyIf && typeof opts.onlyIf.get === 'function' ? opts.onlyIf.get('if-none-match') : null;
       if (inm && inm === m.httpEtag) return m; // précondition échouée : pas de body
-      return { ...m, body: new Blob([o.buf]).stream() };
+      return { ...m, body: new Blob([o.buf]).stream(), arrayBuffer: async () => o.buf.buffer.slice(o.buf.byteOffset, o.buf.byteOffset + o.buf.length) };
     },
     async delete(keys) { for (const k of [].concat(keys)) map.delete(k); },
   };
