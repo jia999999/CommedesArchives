@@ -1,0 +1,41 @@
+# Import des articles AppSheet vers le serveur Cloudflare.
+# Se lance quand le fichier backend/migration/lancer.txt est modifié sur la branche cloudflare-migration.
+#   première ligne "test"   → simulation : affiche ce qui serait importé, n'envoie rien
+#   première ligne "import" → import réel (relançable sans doublon)
+# Secrets GitHub nécessaires : APPSHEET_KEY et ADMIN_PASSWORD.
+name: Migration AppSheet vers Cloudflare
+
+on:
+  push:
+    branches: [cloudflare-migration]
+    paths: ['backend/migration/lancer.txt']
+  workflow_dispatch:
+
+jobs:
+  migrer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer l'outil de redimensionnement des photos
+        run: npm install --no-save --no-audit --no-fund sharp@0.34
+      - name: Migration
+        env:
+          APPSHEET_KEY: ${{ secrets.APPSHEET_KEY }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
+        run: |
+          MODE=$(head -n1 migration/lancer.txt 2>/dev/null | tr -d '[:space:]')
+          if [ "$MODE" = "import" ]; then
+            echo "=== IMPORT RÉEL ==="
+            node migration/migrate-from-appsheet.mjs
+          else
+            echo "=== SIMULATION (rien n'est envoyé) ==="
+            node migration/migrate-from-appsheet.mjs --dry-run
+          fi
