@@ -1,0 +1,15 @@
+# Vérifie que le serveur en ligne sert bien l'admin avec le thème commun (lancement manuel).
+name: Vérification du déploiement
+on:
+  workflow_dispatch:
+jobs:
+  verif:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Thème présent dans le formulaire
+        run: |
+          html=$(curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/admin)
+          echo "$html" | grep -q -- '--ink: #111111' && echo "OK thème injecté" || { echo "ÉCHEC thème absent"; exit 1; }
+          echo "$html" | grep -q '__THEME__' && { echo "ÉCHEC marqueur non remplacé"; exit 1; } || echo "OK marqueur remplacé"
+          curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/api/health
+          echo; curl -s -o /dev/null -w "theme.css du site : HTTP %{http_code}\n" https://jia999999.github.io/CommedesArchives/theme.css
