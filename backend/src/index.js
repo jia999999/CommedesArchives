@@ -21,6 +21,7 @@
 // pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
 
 import ADMIN_HTML from './admin.html';
+import SCHEMA_SQL from '../schema.sql';
 
 export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr'];
 const MAX_PHOTOS = 6;
@@ -53,8 +54,24 @@ export default {
   },
 };
 
+// Crée les tables au premier lancement (aucune commande à taper à la main)
+const schemaReady = new WeakMap(); // une vérification par base de données
+function ensureSchema(env) {
+  let ready = schemaReady.get(env.DB);
+  if (!ready) {
+    const statements = SCHEMA_SQL
+      .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n')
+      .split(';').map((x) => x.trim()).filter(Boolean);
+    ready = env.DB.batch(statements.map((sql) => env.DB.prepare(sql)))
+      .catch((err) => { schemaReady.delete(env.DB); throw err; });
+    schemaReady.set(env.DB, ready);
+  }
+  return ready;
+}
+
 async function route(request, env) {
   const url = new URL(request.url);
+  if (!url.pathname.startsWith('/img/') && url.pathname !== '/admin') await ensureSchema(env);
   const path = url.pathname.replace(/\/+$/, '') || '/';
   const method = request.method;
 

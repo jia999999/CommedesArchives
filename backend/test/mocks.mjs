@@ -1,6 +1,5 @@
 // Simulations locales de Cloudflare D1 (via SQLite de Node) et R2 (en mémoire)
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
 class MockStatement {
@@ -14,7 +13,6 @@ class MockStatement {
 
 export function mockD1() {
   const db = new DatabaseSync(':memory:');
-  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   return {
     raw: db,
     prepare: (sql) => new MockStatement(db, sql),

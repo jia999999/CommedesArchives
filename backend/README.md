@@ -21,7 +21,24 @@ Au-delà de 10 Go de photos, R2 coûte environ 0,015 à 0,0185 $ par Go et par m
 
 ---
 
-## Déploiement (une seule fois, environ 20 minutes)
+## Déploiement depuis le navigateur (aucune installation)
+
+1. **R2** : dans le tableau de bord Cloudflare, ouvre R2 et active-le. Le compartiment `cdgimage` est utilisé.
+2. **Base D1** : *Stockage et bases de données → D1 → Créer une base de données*, nom `commedesarchives`.
+   Copie son identifiant (*Database ID*) dans `wrangler.toml`, à la place de `A_REMPLACER_PAR_L_ID_DE_TA_BASE`.
+   Les tables sont créées automatiquement au premier lancement.
+3. **Worker** : *Workers & Pages → Créer → Importer un dépôt*, puis choisis GitHub et `CommedesArchives`.
+   - Nom du projet : `commedesarchives-api` (il doit être identique au `name` de `wrangler.toml`)
+   - Branche : `cloudflare-migration`
+   - Répertoire racine (*Root directory / Path*) : `backend`
+   - Commande de déploiement : `npx wrangler deploy` (valeur par défaut)
+4. **Mot de passe** : dans le Worker, *Paramètres → Variables et secrets → Ajouter*, type **Secret**,
+   nom `ADMIN_PASSWORD`, et choisis un mot de passe long.
+5. Ouvre `https://commedesarchives-api.<ton-sous-domaine>.workers.dev/admin`.
+
+Chaque envoi de code sur la branche redéploie le Worker automatiquement.
+
+## Déploiement en ligne de commande (alternative)
 
 Il faut **Node.js** sur ton ordinateur (https://nodejs.org, version LTS) et un terminal ouvert dans ce dossier `backend`.
 
@@ -41,9 +58,6 @@ npx wrangler login        # ouvre le navigateur pour autoriser l'accès à ton c
 npx wrangler d1 create commedesarchives
 ```
 Copie le `database_id` affiché dans `wrangler.toml`, à la place de `A_REMPLACER_PAR_L_ID_DE_TA_BASE`.
-```bash
-npm run db:init           # crée les tables
-```
 Les photos vont dans le compartiment R2 `cdgimage`, déjà créé. Pour en utiliser un autre, change
 `bucket_name` dans `wrangler.toml`.
 
