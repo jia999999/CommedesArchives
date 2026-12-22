@@ -3,6 +3,7 @@
 //  2. Aperçus de détourage sur un échantillon (pièces claires en priorité).
 import fs from 'node:fs';
 import sharp from 'sharp';
+import { garmentBox } from './cadre.mjs';
 
 const API = process.env.API_URL;
 const H = { Authorization: 'Bearer ' + encodeURIComponent(process.env.ADMIN_PASSWORD) };
@@ -53,7 +54,14 @@ for (const x of sample) {
   });
   const ms = Date.now() - t0;
   if (!r.ok) { console.log(name, 'ERREUR', r.status, (await r.text()).slice(0, 300)); continue; }
-  fs.writeFileSync(`${OUT}/${name}-cut.webp`, Buffer.from(await r.arrayBuffer()));
+  const cutBuf = Buffer.from(await r.arrayBuffer());
+  fs.writeFileSync(`${OUT}/${name}-cut.webp`, cutBuf);
+  const box = await garmentBox(cutBuf);
+  const r2 = await fetch(`${API}/api/admin/articles/${x.id}/photos/${x.pos}/cutout?dry=1`, {
+    method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'trim', box }),
+  });
+  if (r2.ok) fs.writeFileSync(`${OUT}/${name}-trim.webp`, Buffer.from(await r2.arrayBuffer()));
+  else console.log(name, 'RECADRAGE ERREUR', r2.status, (await r2.text()).slice(0, 300));
   fs.writeFileSync(`${OUT}/${name}-plain.webp`, Buffer.from(await (await fetch(a[`plain_${x.pos}`])).arrayBuffer()));
   console.log(name, x.color, 'OK', ms + ' ms');
 }
@@ -81,6 +89,21 @@ for (let g = 0; g < names.length; g += 4) {
   }
   await sharp({ create: { width: W * 4 + 30, height: rows.length * (Hh + 40), channels: 3, background: '#ffffff' } })
     .composite(rows.map((r, i) => ({ input: r, left: 0, top: i * (Hh + 40) }))).jpeg({ quality: 82 }).toFile(`detourage/planches/planche-${g / 4}.jpg`);
+}
+// Planche du recadrage : détourage brut | recadré, dans un cadre 3:4 sur le gris du catalogue
+{
+  const trims = names.filter((n) => fs.existsSync(`${OUT}/${n}-trim.webp`));
+  const cell = async (f) => sharp(await flat('#f5f5f5')).composite([{ input: await sharp(f).resize(W - 20, Hh - 20, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer(), left: 10, top: 10 }]).png().toBuffer();
+  const tiles2 = [];
+  for (let i = 0; i < trims.length; i++) {
+    const n = trims[i];
+    const col = (i % 3) * (2 * W + 40), row = Math.floor(i / 3) * (Hh + 40);
+    tiles2.push({ input: Buffer.from(`<svg width="${2 * W}" height="30"><text x="5" y="22" font-size="20" font-family="sans-serif">${n}</text></svg>`), left: col, top: row });
+    tiles2.push({ input: await cell(`${OUT}/${n}-cut.webp`), left: col, top: row + 30 });
+    tiles2.push({ input: await cell(`${OUT}/${n}-trim.webp`), left: col + W + 5, top: row + 30 });
+  }
+  if (trims.length) await sharp({ create: { width: 3 * (2 * W + 40), height: Math.ceil(trims.length / 3) * (Hh + 40), channels: 3, background: '#ffffff' } })
+    .composite(tiles2).jpeg({ quality: 80 }).toFile('detourage/planches/recadrage.jpg');
 }
 fs.copyFileSync(`${OUT}/inventaire.json`, 'detourage/planches/inventaire.json');
 console.log('Planches :', fs.readdirSync('detourage/planches').join(', '));

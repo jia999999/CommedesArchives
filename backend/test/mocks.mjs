@@ -67,6 +67,7 @@ export function mockImages() {
   const calls = [];
   return {
     calls,
+    async info(stream) { await new Response(stream).arrayBuffer(); return { format: 'image/webp', width: 1000, height: 2000 }; },
     input(stream) {
       const chain = { opts: {} };
       return {
@@ -74,7 +75,7 @@ export function mockImages() {
         async output(o) {
           const bytes = Buffer.from(await new Response(stream).arrayBuffer());
           calls.push({ ...chain.opts, output: o });
-          const tag = chain.opts.segment ? 'CUT' : 'SMALL';
+          const tag = chain.opts.segment ? 'CUT' : chain.opts.trim ? 'TRIM' : 'SMALL';
           return { response: () => new Response(Buffer.concat([Buffer.from(tag + '('), bytes.subarray(0, 20), Buffer.from(')')]), { headers: { 'Content-Type': o.format } }) };
         },
       };

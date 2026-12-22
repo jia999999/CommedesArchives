@@ -16,7 +16,7 @@
 //   POST   /api/admin/articles/:id/photos/:pos     enregistrer une photo envoyée (JSON)
 //   DELETE /api/admin/articles/:id/photos/:pos     supprimer une photo
 //   POST   /api/admin/articles/:id/photos/swap     échanger deux positions {from, to}
-//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|ok|off|on} (?dry=1 : aperçu sans enregistrer)
+//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|trim|ok|off|native, box} (?dry=1 : aperçu)
 //
 // Les photos sont envoyées en flux direct vers R2 (aucun traitement côté serveur),
 // pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
@@ -438,9 +438,20 @@ async function adminRoute(request, env, url, path, method) {
     const action = String(body.action || 'make');
     const setState = (state) => env.DB.prepare('UPDATE photos SET cut_state = ? WHERE article_id = ? AND position = ?').bind(state, id, pos).run();
 
-    if (action === 'make') {
+    if (action === 'make' || action === 'trim') {
       const dry = url.searchParams.get('dry') === '1';
-      const cut = await cutoutPhoto(env, photo, { thumb: !dry });
+      // trim : resserre le cadrage autour du vêtement (boîte calculée par le client sur le détourage)
+      const box = action === 'trim' ? cleanBox(body.box) : null;
+      let cut;
+      if (action === 'trim' && !dry) {
+        if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
+        const stored = await env.PHOTOS.get(photo.key_cut_web);
+        if (!stored) throw new HttpError(404, 'Détourage introuvable');
+        cut = await trimCut(env, await stored.arrayBuffer(), box);
+      } else {
+        cut = await cutoutPhoto(env, photo, { thumb: !dry && !box });
+        if (box) cut = await trimCut(env, cut.web, box, { thumb: !dry });
+      }
       if (dry) return new Response(cut.web, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' } });
       const folder = photo.key_web.slice(0, photo.key_web.lastIndexOf('/'));
       const keyCutWeb = `${folder}/cut-web.webp`;
@@ -450,9 +461,11 @@ async function adminRoute(request, env, url, path, method) {
         env.PHOTOS.put(keyCutThumb, cut.thumb, { httpMetadata: { contentType: 'image/webp' } }),
       ]);
       // Le nom du fichier ne change pas : un paramètre de version évite l'ancienne image en cache
+      // Recadrage seul : on garde l'état choisi (vérifié, refusé…) ; nouveau détourage : affiché automatiquement
+      const state = action === 'trim' && photo.cut_state ? photo.cut_state : 'auto';
       await env.DB.prepare(
-        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = 'auto', cut_at = ? WHERE article_id = ? AND position = ?"
-      ).bind(keyCutWeb, keyCutThumb, String(Date.now()), id, pos).run();
+        'UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = ?, cut_at = ? WHERE article_id = ? AND position = ?'
+      ).bind(keyCutWeb, keyCutThumb, state, String(Date.now()), id, pos).run();
     } else if (action === 'ok' || action === 'on') {
       if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
       await setState('ok');
@@ -703,6 +716,43 @@ function photoKeys(p) {
 // Gratuit jusqu'à 5 000 transformations par mois. Le Worker ne décode rien lui-même (plan gratuit : 10 ms de calcul).
 const CUT_SOURCE_EXT = /\.(jpe?g|png|webp)$/i;
 
+// Boîte {x0, y0, x1, y1} en fractions (0 à 1) de l'image détourée
+function cleanBox(b) {
+  const v = b && ['x0', 'y0', 'x1', 'y1'].map((k) => Number(b[k]));
+  if (!v || v.some((n) => !Number.isFinite(n) || n < 0 || n > 1) || v[2] - v[0] < 0.05 || v[3] - v[1] < 0.05) {
+    throw new HttpError(400, 'Cadrage invalide');
+  }
+  return { x0: v[0], y0: v[1], x1: v[2], y1: v[3] };
+}
+
+async function trimCut(env, webBytes, box, { thumb = true } = {}) {
+  const info = await env.IMAGES.info(new Blob([webBytes]).stream());
+  const W = info.width, H = info.height;
+  const trim = {
+    top: Math.round(box.y0 * H), left: Math.round(box.x0 * W),
+    bottom: Math.round((1 - box.y1) * H), right: Math.round((1 - box.x1) * W),
+  };
+  let web;
+  try {
+    const res = (await env.IMAGES.input(new Blob([webBytes]).stream())
+      .transform({ trim })
+      .output({ format: 'image/webp', quality: 90 })).response();
+    if (!res.ok) throw new Error(`Images ${res.status}`);
+    web = await res.arrayBuffer();
+  } catch (err) {
+    throw new HttpError(502, `Recadrage impossible : ${err.message || err}`);
+  }
+  if (!thumb) return { web };
+  return { web, thumb: await makeCutThumb(env, web) };
+}
+
+async function makeCutThumb(env, web) {
+  const t = (await env.IMAGES.input(new Blob([web]).stream())
+    .transform({ width: CUT_THUMB_SIZE, height: CUT_THUMB_SIZE, fit: 'scale-down' })
+    .output({ format: 'image/webp', quality: 85 })).response();
+  return t.arrayBuffer();
+}
+
 async function cutoutPhoto(env, photo, { thumb = true } = {}) {
   if (!env.IMAGES) throw new HttpError(500, 'Détourage non configuré (binding IMAGES manquant)');
   // Source : la photo d'origine en pleine qualité si son format est lisible, sinon la version web
@@ -720,10 +770,7 @@ async function cutoutPhoto(env, photo, { thumb = true } = {}) {
     throw new HttpError(502, `Détourage impossible : ${err.message || err}`);
   }
   if (!thumb) return { web };
-  const t = (await env.IMAGES.input(new Blob([web]).stream())
-    .transform({ width: CUT_THUMB_SIZE, height: CUT_THUMB_SIZE, fit: 'scale-down' })
-    .output({ format: 'image/webp', quality: 85 })).response();
-  return { web, thumb: await t.arrayBuffer() };
+  return { web, thumb: await makeCutThumb(env, web) };
 }
 
 async function deleteKeys(env, keys) {

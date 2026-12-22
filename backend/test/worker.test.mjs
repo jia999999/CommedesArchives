@@ -504,6 +504,18 @@ test('détourage : version transparente à côté de l\'originale, refus, vérif
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'x' } })).status, 400);
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' }, auth: false })).status, 401);
 
+  // Recadrage autour du vêtement : garde l'état « vérifié », nouvelle version de l'image
+  const before = art.pic_1;
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'trim', box: { x0: 0.1, y0: 0.25, x1: 0.9, y1: 1 } } });
+  assert.equal(r.status, 200, await r.clone().text());
+  art = (await r.json()).article;
+  assert.equal(art.cut_state_1, 'ok');
+  assert.notEqual(art.pic_1, before);
+  assert.deepEqual(env.IMAGES.calls.find((c) => c.trim).trim, { top: 500, left: 100, bottom: 0, right: 100 });
+  assert.match(env.PHOTOS.map.get(`${folder}/cut-web.webp`).buf.toString(), /^TRIM\(CUT\(/);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'trim', box: { x0: 0.5, y0: 0, x1: 0.51, y1: 1 } } })).status, 400);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/2/cutout`, { json: { action: 'trim', box: { x0: 0, y0: 0, x1: 1, y1: 1 } } })).status, 400);
+
   // Échange de positions : le détourage suit la photo
   art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 1, to: 2 } })).json()).article;
   assert.match(art.pic_2, /cut-web/);
