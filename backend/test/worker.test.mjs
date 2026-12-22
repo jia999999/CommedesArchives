@@ -516,6 +516,12 @@ test('détourage : version transparente à côté de l\'originale, refus, vérif
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'trim', box: { x0: 0.5, y0: 0, x1: 0.51, y1: 1 } } })).status, 400);
   assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/2/cutout`, { json: { action: 'trim', box: { x0: 0, y0: 0, x1: 1, y1: 1 } } })).status, 400);
 
+  // Remettre « à vérifier »
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'auto' } })).json()).article;
+  assert.equal(art.cut_state_1, 'auto');
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/2/cutout`, { json: { action: 'auto' } })).status, 400);
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'ok' } })).json()).article;
+
   // Échange de positions : le détourage suit la photo
   art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 1, to: 2 } })).json()).article;
   assert.match(art.pic_2, /cut-web/);

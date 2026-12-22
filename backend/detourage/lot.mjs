@@ -10,12 +10,13 @@ const API = process.env.API_URL;
 const H = { Authorization: 'Bearer ' + encodeURIComponent(process.env.ADMIN_PASSWORD), 'Content-Type': 'application/json' };
 const LIMIT = Number(process.env.LIMIT || 0) || Infinity;
 
-// Mode « originale id:pos id:pos … » : remettre ces photos en version originale (détourage raté), puis s'arrêter
-if (process.env.ORIGINALE) {
-  for (const item of process.env.ORIGINALE.trim().split(/\s+/)) {
+// Modes « originale id:pos … » (détourage raté → photo d'origine) et « verifier id:pos … » (retour dans « À vérifier »)
+for (const [envName, action] of [['ORIGINALE', 'off'], ['VERIFIER', 'auto']]) {
+  if (!process.env[envName]) continue;
+  for (const item of process.env[envName].trim().split(/\s+/)) {
     const [id, pos] = item.split(':').map(Number);
-    const r = await fetch(`${API}/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', headers: H, body: JSON.stringify({ action: 'off' }) });
-    console.log(`pièce ${id} photo ${pos} → originale : ${r.status}`);
+    const r = await fetch(`${API}/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', headers: H, body: JSON.stringify({ action }) });
+    console.log(`pièce ${id} photo ${pos} → ${action} : ${r.status}`);
   }
   process.exit(0);
 }

@@ -36,6 +36,7 @@ jobs:
         run: |
           MODE=$(tr -d '[:space:]' < detourage/lancer.txt)
           if [ "$(head -c 9 detourage/lancer.txt)" = "originale" ]; then ORIGINALE="$(cut -c 10- detourage/lancer.txt)" node detourage/lot.mjs
+          elif [ "$(head -c 8 detourage/lancer.txt)" = "verifier" ]; then VERIFIER="$(cut -c 9- detourage/lancer.txt)" node detourage/lot.mjs
           elif [ "$MODE" = "tout" ]; then node detourage/lot.mjs
           elif [ "$MODE" -gt 0 ] 2>/dev/null; then LIMIT="$MODE" node detourage/lot.mjs
           else echo "En pause (lancer.txt = $MODE)"; fi

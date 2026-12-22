@@ -346,7 +346,7 @@
       <button class="btn small" id="cutAllBtn">Tout valider</button>
     </div>
     <div class="cut-tabs" id="cutTabs"></div>
-    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : essayer une autre méthode — <b>Fort</b> (IA), <b>Moyen</b> (IA + couleurs, récupère les morceaux oubliés), <b>Doux</b> (sans IA, retire seulement la couleur du fond). Tu vois un aperçu, puis tu valides.</p>
+    <p class="cut-help">Touche une photo pour comparer (originale ↔ détourée). <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : essayer une autre méthode — <b>Fort</b> (IA), <b>Moyen</b> (IA + couleurs, récupère les morceaux oubliés), <b>Doux</b> (sans IA, retire seulement la couleur du fond). Tu vois un aperçu, puis tu valides.</p>
     <div class="cut-grid" id="cutGrid"></div>
   </section>
 
@@ -1728,10 +1728,13 @@
       const peek = cutPeek.has(key);
       const hasCut = !!a['cut_thumb_' + pos];
       const pv = cutPreview.get(key);
-      const src = pv && !peek ? pv.url : state === 'native' || !hasCut ? a['thumb_' + pos] : (peek ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
+      const showsOriginal = state === 'off' ? !peek : peek; // « Originale » choisie : on montre l'originale, toucher montre le détourage
+      const src = pv && !peek ? pv.url : state === 'native' || !hasCut ? a['thumb_' + pos] : (showsOriginal ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
       const level = a['cut_level_' + pos] || 'fort';
       const shownCut = state === 'auto' || state === 'ok';
-      const badge = peek ? 'Originale' : pv ? `Aperçu · ${LEVEL_NAMES[pv.level]}` : state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : `Détourée · ${LEVEL_NAMES[level]}`;
+      const badge = pv && !peek ? `Aperçu · ${LEVEL_NAMES[pv.level]}` : state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée'
+        : state === 'off' ? (peek ? `Détourage non utilisé · ${LEVEL_NAMES[level]}` : 'Originale (affichée)')
+        : peek ? 'Originale' : `Détourée · ${LEVEL_NAMES[level]}`;
       return `<div class="cut-card state-${state || 'none'}" data-id="${a.id}" data-pos="${pos}">
         <div class="cut-img" data-act="peek"><img src="${esc(src)}" alt="" loading="lazy"><span class="badge">${badge}</span>${cutBusy.has(key) ? '<div class="busy">Calcul…</div>' : ''}</div>
         <div class="cut-meta"><b>${esc(a.code || 'Sans code')}</b><span>photo ${pos}</span></div>

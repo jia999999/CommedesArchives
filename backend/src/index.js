@@ -16,7 +16,7 @@
 //   POST   /api/admin/articles/:id/photos/:pos     enregistrer une photo envoyée (JSON)
 //   DELETE /api/admin/articles/:id/photos/:pos     supprimer une photo
 //   POST   /api/admin/articles/:id/photos/swap     échanger deux positions {from, to}
-//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|trim|upload|ok|off|native, box, ext, level} (?dry=1 : aperçu)
+//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|trim|upload|auto|ok|off|native, box, ext, level} (?dry=1 : aperçu)
 //
 // Les photos sont envoyées en flux direct vers R2 (aucun traitement côté serveur),
 // pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
@@ -482,6 +482,10 @@ async function adminRoute(request, env, url, path, method) {
         "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = 'ok', cut_at = ?, cut_level = ? WHERE article_id = ? AND position = ?"
       ).bind(keyCutWeb, keyCutThumb, String(Date.now()), level, id, pos).run();
       await deleteKeys(env, [photo.key_cut_web, photo.key_cut_thumb].filter((k) => k && k !== keyCutWeb && k !== keyCutThumb));
+    } else if (action === 'auto') {
+      // Remettre dans « À vérifier » (même image)
+      if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
+      await setState('auto');
     } else if (action === 'ok' || action === 'on') {
       if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
       await setState('ok');
