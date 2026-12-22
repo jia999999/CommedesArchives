@@ -65,10 +65,10 @@
         .search-field.has-text .search-clear { display: inline-flex; }
 
         /* Types : bande de pastilles défilante */
-        .tabs { max-width: 1400px; margin: 0 auto; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 12px; scroll-snap-type: x proximity; }
+        .tabs { max-width: 1400px; margin: 0 auto; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 12px; scroll-padding-inline: 16px; }
         .tabs::-webkit-scrollbar { display: none; }
         .tab {
-            flex: none; scroll-snap-align: start; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill);
+            flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-pill);
             padding: 8px 15px; font-size: 14px; white-space: nowrap; transition: background .2s, color .2s, border-color .2s;
         }
         .tab.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
@@ -108,7 +108,7 @@
         .card:active .card-media { transform: scale(.985); transition: transform .15s; }
         .card-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
         .card-body { padding: 10px 2px 0; }
-        .card-code { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+        .card-code { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); }
         .card-code .cdot { width: 9px; height: 9px; margin: 0; }
         .card-name { font-size: 14px; font-weight: 500; line-height: 1.3; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .card-sub { font-size: 12px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -144,6 +144,12 @@
         .f-group:last-child { border-bottom: 0; }
         .f-title { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
         .f-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+        label.f-group { display: block; }
+        .f-select { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-field); padding: 0 14px; transition: border-color .2s; }
+        .f-select.on { border-color: var(--ink); }
+        .f-select::after { content: ''; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+        .f-select .cdot { width: 11px; height: 11px; margin: 0; flex: none; }
+        .f-select select { flex: 1; min-width: 0; appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-size: 16px; color: var(--ink); padding: 14px 28px 14px 0; outline: none; }
         .f-chip {
             display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); background: var(--surface);
             border-radius: var(--radius-pill); padding: 8px 13px; font-size: 14px; transition: background .2s, color .2s, border-color .2s;
@@ -193,7 +199,8 @@
         }
         .detail-info { padding: 22px 20px calc(40px + env(safe-area-inset-bottom)); }
         .d-code { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-        .d-name { font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; margin-top: 6px; }
+        .d-name { display: flex; align-items: center; gap: 10px; font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: .02em; }
+        .d-name .cdot { width: 12px; height: 12px; margin: 0; }
         .d-sub { font-size: 15px; color: var(--muted); margin-top: 6px; }
         .specs { margin-top: 24px; border-top: 1px solid var(--line); }
         .spec { display: grid; grid-template-columns: 120px 1fr; gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
@@ -275,7 +282,7 @@
 
     <header class="top" id="top">
         <div class="top-bar">
-            <a class="brand" href="index.html" aria-label="Accueil"><img src="COMMEdesARCHIVES_LOGO.png" alt="COMME des ARCHIVES"></a>
+            <a class="brand" href="index.html" aria-label="Accueil"><img src="logo-transparent.png" alt="COMME des ARCHIVES"></a>
             <button class="icon-btn" id="searchBtn" aria-label="Rechercher"><svg class="ico"><use href="#i-search"/></svg></button>
             <button class="icon-btn" id="filterBtn" aria-label="Filtres"><svg class="ico"><use href="#i-filter"/></svg><span class="badge hidden" id="filterBadge"></span></button>
         </div>
@@ -548,7 +555,7 @@
             const img = p.thumb_1 || p.pic_1;
             const alt = p.thumb_2 || p.pic_2;
             const sub = [p.saison, p.type].filter(Boolean).join(' · ');
-            return `<div class="card" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(p.name || p.code)}">
+            return `<div class="card" data-id="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(p.code || 'Pièce')}">
                 <div class="card-media">
                     ${img ? `<img class="main" src="${esc(img)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ok')" onerror="this.remove()">` : `<span class="card-empty">Sans photo</span>`}
                     ${alt ? `<img class="alt" src="${esc(alt)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ok')" onerror="this.remove()">` : ''}
@@ -556,7 +563,6 @@
                 </div>
                 <div class="card-body">
                     <div class="card-code">${c && c.css ? colorDot(p.color) : ''}${esc(p.code || '—')}</div>
-                    <div class="card-name">${esc(p.name || 'Sans nom')}</div>
                     ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ''}
                 </div>
             </div>`;
@@ -618,7 +624,8 @@
             const t = e.target.closest('.tab');
             if (!t) return;
             state.type = t.dataset.type;
-            t.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            const bar = $('typeTabs');
+            bar.scrollTo({ left: t.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2, behavior: 'smooth' });
             render();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });
@@ -675,29 +682,36 @@
             const saisons = uniq(products.map((p) => p.saison)).sort((a, b) => seasonKey(b) - seasonKey(a));
             const order = COLORS.map((c) => c[0]);
             const colors = uniq(products.map((p) => { const c = colorInfo(p.color); return c && c.css ? c.key : null; })).sort((a, b) => order.indexOf(a) - order.indexOf(b));
-            const group = (title, kind, values, label = (v) => v, dot = () => '') => values.length ? `
-                <div class="f-group"><div class="f-title">${title}</div><div class="f-chips">
-                ${values.map((v) => `<button class="f-chip ${draft[kind].has(v) ? 'on' : ''}" data-kind="${kind}" data-value="${esc(v)}">${dot(v)}${esc(label(v))}</button>`).join('')}
-                </div></div>` : '';
+            const first = (set) => set.values().next().value || '';
+            // Pour chaque valeur : nombre de pièces si on la choisit (avec les autres filtres)
+            const count = (kind, v) => { const f = cloneState(draft); f[kind] = new Set([v]); return products.filter((p) => matches(p, f)).length; };
+            const select = (title, kind, values, label = (v) => v, allLabel = 'Toutes') => values.length ? `
+                <label class="f-group"><span class="f-title">${title}</span>
+                    <span class="f-select ${first(draft[kind]) ? 'on' : ''}">
+                        ${kind === 'color' && first(draft.color) ? colorDot(first(draft.color)) : ''}
+                        <select data-kind="${kind}">
+                            <option value="">${allLabel}</option>
+                            ${values.map((v) => `<option value="${esc(v)}" ${draft[kind].has(v) ? 'selected' : ''}>${esc(label(v))} (${count(kind, v)})</option>`).join('')}
+                        </select>
+                    </span>
+                </label>` : '';
             const sorts = [['recent', 'Plus récentes'], ['saison-desc', 'Saison : récente → ancienne'], ['saison-asc', 'Saison : ancienne → récente'], ['code', 'Code (A → Z)']];
             $('filtersBody').innerHTML =
-                `<div class="f-group"><div class="f-title">Trier par</div><div class="f-chips">
-                    ${sorts.map(([k, l]) => `<button class="f-chip ${draft.sort === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('')}
-                </div></div>` +
-                group('Couleur', 'color', colors, (k) => colorInfo(k).label, (k) => colorDot(k)) +
-                group('Gamme', 'gamme', gammes) +
-                group('Saison', 'saison', saisons);
+                `<label class="f-group"><span class="f-title">Trier par</span><span class="f-select">
+                    <select data-sort>${sorts.map(([k, l]) => `<option value="${k}" ${draft.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+                </span></label>` +
+                select('Gamme', 'gamme', gammes) +
+                select('Saison', 'saison', saisons) +
+                select('Couleur', 'color', colors, (k) => colorInfo(k).label);
             const n = products.filter((p) => matches(p, draft)).length;
             $('filtersApply').textContent = n ? `Voir ${n} pièce${n > 1 ? 's' : ''}` : 'Aucune pièce';
             $('filtersApply').disabled = !n;
         }
-        $('filtersBody').addEventListener('click', (e) => {
-            const s = e.target.closest('[data-sort]');
-            if (s) { draft.sort = s.dataset.sort; renderFilters(); return; }
-            const c = e.target.closest('.f-chip[data-kind]');
-            if (!c) return;
-            const set = draft[c.dataset.kind];
-            set.has(c.dataset.value) ? set.delete(c.dataset.value) : set.add(c.dataset.value);
+        $('filtersBody').addEventListener('change', (e) => {
+            const sel = e.target.closest('select');
+            if (!sel) return;
+            if (sel.hasAttribute('data-sort')) draft.sort = sel.value;
+            else draft[sel.dataset.kind] = new Set(sel.value ? [sel.value] : []);
             renderFilters();
         });
         $('filterBtn').addEventListener('click', openFilters);
@@ -763,8 +777,7 @@
                 ['Composition', p.material], ['Collaboration', p.collab], ['Année AD', p.ad ? 'AD' + p.ad : ''],
             ].filter((r) => r[1]);
             $('detailInfo').innerHTML = `
-                <div class="d-code">${esc(p.code || '')}</div>
-                <h1 class="d-name">${esc(p.name || p.code || 'Sans nom')}</h1>
+                <h1 class="d-name">${c && c.css ? colorDot(p.color) : ''}${esc(p.code || 'Sans code')}</h1>
                 ${p.gamme ? `<div class="d-sub">${esc(p.gamme)}</div>` : ''}
                 <dl class="specs">${rows.map(([k, v, html]) => `<div class="spec"><dt>${k}</dt><dd>${html ? v : esc(v)}</dd></div>`).join('')}</dl>
                 ${p.ocr ? `<details class="label-text"><summary>${ico('right')}Texte de l'étiquette</summary><pre>${esc(p.ocr)}</pre></details>` : ''}
@@ -795,7 +808,7 @@
         $('detailShare').addEventListener('click', async () => {
             const p = products.find((x) => String(x.id) === String(openId));
             const url = location.origin + location.pathname + '?p=' + encodeURIComponent(openId);
-            const title = p ? `${p.code} ${p.name || ''}`.trim() : 'COMME des ARCHIVES';
+            const title = p ? `${p.code} — COMME des ARCHIVES` : 'COMME des ARCHIVES';
             try {
                 if (navigator.share) await navigator.share({ title, url });
                 else { await navigator.clipboard.writeText(url); $('detailShare').setAttribute('aria-label', 'Lien copié'); }
