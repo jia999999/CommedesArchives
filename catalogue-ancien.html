@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <!-- Application installable (écran d'accueil) -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icon-180.png">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="CdArchives">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="theme-color" content="#ffffff">
+    <title>Ancien catalogue — COMME des ARCHIVES</title>
+    <link rel="stylesheet" href="theme.css">
+    <script src="app.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font);
+            background: var(--bg);
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .admin-fab {
+            position: fixed; right: 16px; bottom: 16px; z-index: 900;
+            display: flex; align-items: center; gap: 6px;
+            background: rgba(17,17,17,.85); color: var(--on-ink); text-decoration: none;
+            font-size: 13px; letter-spacing: .06em; text-transform: uppercase;
+            padding: 10px 14px; border-radius: var(--radius-pill); box-shadow: 0 4px 14px rgba(0,0,0,.18);
+            opacity: .55; transition: opacity .2s;
+        }
+        .admin-fab:hover, .admin-fab:active { opacity: 1; }
+        .admin-fab svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        /* ----- Visionneuse photo plein écran (seul endroit où le zoom est permis) ----- */
+        .modal-main-image { cursor: zoom-in; }
+        .zoom-hint {
+            position: absolute; right: 12px; bottom: 12px; z-index: 2; pointer-events: none;
+            width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.9);
+            display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+        }
+        .zoom-hint svg, .pv-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        #photoViewer {
+            position: fixed; inset: 0; z-index: 4000; background: #000; display: none;
+            touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none;
+        }
+        #photoViewer.open { display: block; }
+        #photoViewer .pv-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+        #photoViewer img {
+            max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 0 0;
+            will-change: transform; -webkit-user-drag: none; pointer-events: none;
+        }
+        #photoViewer .pv-bar {
+            position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+            padding: calc(10px + env(safe-area-inset-top)) 14px 10px; color: #fff;
+            background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); font-size: 15px;
+        }
+        .pv-btn {
+            width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+            background: rgba(255,255,255,.14); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .pv-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; }
+        .pv-prev { left: 14px; } .pv-next { right: 14px; }
+        @media (hover: none) { .pv-nav { display: none; } }
+
+        /* ----- Mode admin (après connexion) : mêmes pages, droits en plus ----- */
+        .admin-only { display: none !important; }
+        body.is-admin .admin-only { display: inline-flex !important; }
+        body.is-admin #adminLink { display: none; }
+        body.is-admin { padding-bottom: 90px; }
+        .product-card { position: relative; }
+        .card-edit {
+            position: absolute; top: 10px; right: 10px; z-index: 2;
+            width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+            background: rgba(255,255,255,.92); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.15);
+            align-items: center; justify-content: center;
+        }
+        .card-edit svg, .admin-bar svg, .modal-edit svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .modal-edit {
+            margin-top: 22px; align-items: center; gap: 8px; border: 1px solid var(--ink); background: var(--ink); color: var(--on-ink);
+            border-radius: var(--radius-pill); padding: 12px 20px; font-size: 15px; cursor: pointer;
+        }
+        .admin-bar {
+            position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 900;
+            gap: 4px; background: var(--ink); border-radius: var(--radius-pill); padding: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.25);
+            max-width: calc(100vw - 24px);
+        }
+        .admin-bar button {
+            display: inline-flex; align-items: center; gap: 7px; border: 0; background: none; color: var(--on-ink);
+            font-size: 15px; padding: 11px 15px; border-radius: var(--radius-pill); cursor: pointer; white-space: nowrap;
+        }
+        .admin-bar button.primary { background: var(--surface); color: var(--ink); font-weight: 600; }
+        .sheet-bg { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 20px; }
+        .sheet-bg.open { display: flex; }
+        .sheet { background: var(--surface); border-radius: 20px; padding: 24px; width: 100%; max-width: 380px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+        .sheet h2 { font-size: 18px; margin-bottom: 16px; }
+        .sheet input[type=password] { width: 100%; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--radius-field); background: var(--bg); font-size: 16px; }
+        .sheet label.check { display: flex; align-items: center; gap: 8px; margin: 14px 0; font-size: 15px; color: var(--ink-soft); }
+        .sheet .row { display: flex; gap: 10px; }
+        .sheet .row button { flex: 1; padding: 13px; border-radius: var(--radius-pill); font-size: 15px; cursor: pointer; border: 1px solid var(--ink); }
+        .sheet .row .ok { background: var(--ink); color: var(--on-ink); }
+        .sheet .row .cancel { background: var(--surface); color: var(--ink); }
+        .sheet .err { color: var(--danger); font-size: 14px; margin-top: 10px; display: none; }
+        #editorOverlay {
+            position: fixed; inset: 0; z-index: 2500; background: var(--bg); display: none;
+            padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+        }
+        #editorOverlay.open { display: block; }
+        #editorOverlay iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+        .no-photo { width: 100%; aspect-ratio: 4/5; background: var(--surface-2); display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 13px; }
+        .header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--line);
+            padding: 12px 20px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .header-content {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .logo-link {
+            display: flex;
+            align-items: center;
+            text-decoration: none;
+            flex-shrink: 0;
+        }
+
+        .logo {
+            height: 35px;
+            width: auto;
+            transition: opacity 0.3s;
+        }
+
+        .logo:hover {
+            opacity: 0.7;
+        }
+
+        .controls-wrapper {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            flex: 1;
+            max-width: 800px;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+        }
+
+        .filters-row {
+            display: flex;
+            gap: 8px;
+            width: 100%;
+            flex-wrap: wrap;
+        }
+
+        .search-box {
+            flex: 1;
+            padding: 11px 18px;
+            border: 1.5px solid var(--line);
+            border-radius: var(--radius-pill);
+            font-size: 16px;
+            transition: all 0.3s ease;
+            min-width: 0;
+            background: var(--bg);
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: var(--ink);
+            background: var(--surface);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        select {
+            flex: 1;
+            min-width: 140px;
+            padding: 11px 14px;
+            border: 1.5px solid var(--line);
+            border-radius: var(--radius-pill);
+            background: var(--bg);
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23666' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            padding-right: 32px;
+            color: var(--ink);
+        }
+
+        select:focus {
+            outline: none;
+            border-color: var(--ink);
+            background-color: var(--surface);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        select option {
+            color: var(--ink);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 25px 15px;
+        }
+
+        .product-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 20px;
+        }
+
+        .product-card {
+            background: var(--surface);
+            border-radius: var(--radius-card);
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+        }
+
+        .product-card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.12);
+        }
+
+        .product-card:active {
+            transform: translateY(-3px);
+        }
+
+        .product-image {
+            width: 100%;
+            height: 320px;
+            object-fit: cover;
+            background: var(--surface-2);
+            transition: transform 0.4s ease;
+        }
+
+        .product-card:hover .product-image {
+            transform: scale(1.03);
+        }
+
+        .product-info {
+            padding: 16px;
+        }
+
+        .product-code {
+            font-size: 0.8rem;
+            color: var(--faint);
+            margin-bottom: 4px;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+        }
+
+        .product-name {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--ink);
+            margin-bottom: 10px;
+            line-height: 1.4;
+        }
+
+        .product-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .cdot {
+            display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+            border: 1px solid rgba(0,0,0,.18); vertical-align: -2px; margin-right: 5px; flex: none;
+        }
+        .info-item .cdot { width: 15px; height: 15px; vertical-align: -3px; margin-right: 7px; }
+        .color-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+        .color-row:empty { display: none; }
+        .color-filter {
+            width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+            border: 1px solid rgba(0,0,0,.2); box-shadow: 0 0 0 2px #fff; transition: transform .15s, box-shadow .15s;
+        }
+        .color-filter:hover { transform: scale(1.1); }
+        .color-filter.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #111; }
+        .product-tag {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 11px;
+            background: var(--surface-2);
+            border-radius: var(--radius-field);
+            font-size: 0.75rem;
+            color: var(--muted);
+            white-space: nowrap;
+            font-weight: 500;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.94);
+            z-index: 1000;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .modal.active {
+            display: block;
+        }
+
+        .modal-wrapper {
+            width: 100%;
+            height: 100%;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .modal-content {
+            background: var(--surface);
+            border-radius: 0;
+            max-width: 1100px;
+            margin: 0 auto;
+            position: relative;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .modal-close {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.95);
+            backdrop-filter: blur(10px);
+            border: none;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1.5rem;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+            z-index: 1010;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            color: var(--ink);
+        }
+
+        .modal-close:hover {
+            transform: scale(1.1) rotate(90deg);
+            background: var(--surface);
+        }
+
+        .modal-close:active {
+            transform: scale(1.05);
+        }
+
+        .modal-image-section {
+            background: var(--bg);
+            position: relative;
+        }
+
+        .modal-main-image {
+            width: 100%;
+            max-height: 65vh;
+            object-fit: contain;
+            background: var(--bg);
+            padding: 30px;
+        }
+
+        .modal-gallery {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding: 20px;
+            background: var(--surface-2);
+            scrollbar-width: thin;
+            scrollbar-color: #ccc transparent;
+        }
+
+        .modal-gallery::-webkit-scrollbar {
+            height: 6px;
+        }
+
+        .modal-gallery::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .modal-gallery::-webkit-scrollbar-thumb {
+            background: #ccc;
+            border-radius: 3px;
+        }
+
+        .modal-gallery::-webkit-scrollbar-thumb:hover {
+            background: #999;
+        }
+
+        .modal-gallery img {
+            height: 100px;
+            min-width: 100px;
+            cursor: pointer;
+            border-radius: var(--radius-field);
+            transition: all 0.3s ease;
+            object-fit: cover;
+            border: 2px solid transparent;
+        }
+
+        .modal-gallery img:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+            border-color: var(--ink);
+        }
+
+        .modal-gallery img.active {
+            border-color: var(--ink);
+        }
+
+        .modal-info {
+            padding: 35px 30px;
+            background: var(--surface);
+        }
+
+        .modal-header {
+            border-bottom: 1px solid #f0f0f0;
+            padding-bottom: 20px;
+            margin-bottom: 25px;
+        }
+
+        .modal-info h2 {
+            font-size: 2rem;
+            margin-bottom: 8px;
+            line-height: 1.3;
+            color: var(--ink);
+            font-weight: 700;
+        }
+
+        .modal-code {
+            font-size: 1.05rem;
+            color: var(--faint);
+            font-weight: 500;
+            letter-spacing: 0.5px;
+        }
+
+        .info-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+
+        .info-item {
+            padding: 16px 18px;
+            background: var(--bg);
+            border-radius: var(--radius-field);
+            border: 1px solid #f0f0f0;
+            transition: all 0.3s ease;
+        }
+
+        .info-item:hover {
+            background: var(--surface-2);
+            border-color: var(--line);
+        }
+
+        .info-item strong {
+            display: block;
+            font-size: 0.8rem;
+            color: var(--faint);
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            font-weight: 600;
+        }
+
+        .info-item span {
+            font-size: 1.05rem;
+            color: var(--ink);
+            font-weight: 500;
+        }
+
+        .no-products {
+            text-align: center;
+            padding: 80px 20px;
+            color: var(--faint);
+            font-size: 1.05rem;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 80px 20px;
+            color: var(--faint);
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid var(--ink);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 0.8s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .header {
+                padding: 8px 12px;
+            }
+
+            .header-content {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 8px;
+            }
+
+            .logo-link {
+                justify-content: center;
+            }
+
+            .logo {
+                height: 28px;
+            }
+
+            .controls-wrapper {
+                max-width: 100%;
+                gap: 6px;
+            }
+
+            .search-row {
+                flex-direction: column;
+            }
+
+            .filters-row {
+                flex-direction: row;
+                gap: 6px;
+            }
+
+            .search-box {
+                width: 100%;
+                padding: 10px 14px;
+                font-size: 16px; /* Évite le zoom sur iOS */
+            }
+
+            select {
+                flex: 1;
+                min-width: 0;
+                padding: 10px 28px 10px 12px;
+                font-size: 16px;
+                background-position: right 8px center;
+            }
+
+            .container {
+                padding: 15px 10px;
+            }
+
+            .product-grid {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 10px;
+            }
+
+            .product-image {
+                height: 240px;
+            }
+
+            .product-info {
+                padding: 12px;
+            }
+
+            .product-name {
+                font-size: 0.9rem;
+            }
+
+            .product-code {
+                font-size: 0.75rem;
+            }
+
+            .product-tag {
+                font-size: 0.7rem;
+                padding: 4px 9px;
+            }
+
+            .modal-close {
+                top: 12px;
+                right: 12px;
+                width: 40px;
+                height: 40px;
+                font-size: 1.3rem;
+            }
+
+            .modal-main-image {
+                max-height: 50vh;
+                padding: 20px 15px;
+            }
+
+            .modal-gallery {
+                padding: 12px;
+                gap: 8px;
+            }
+
+            .modal-gallery img {
+                height: 70px;
+                min-width: 70px;
+                border-radius: 8px;
+            }
+
+            .modal-info {
+                padding: 25px 15px;
+            }
+
+            .modal-header {
+                padding-bottom: 15px;
+                margin-bottom: 20px;
+            }
+
+            .modal-info h2 {
+                font-size: 1.5rem;
+            }
+
+            .modal-code {
+                font-size: 0.95rem;
+            }
+
+            .info-grid {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .info-item {
+                padding: 14px 16px;
+            }
+
+            .info-item strong {
+                font-size: 0.75rem;
+            }
+
+            .info-item span {
+                font-size: 0.95rem;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .logo {
+                height: 24px;
+            }
+
+            .product-grid {
+                gap: 8px;
+            }
+
+            .product-image {
+                height: 200px;
+            }
+
+            .product-info {
+                padding: 10px;
+            }
+
+            .product-name {
+                font-size: 0.85rem;
+            }
+        }
+
+        /* Version Desktop améliorée */
+        @media (min-width: 769px) {
+            .modal-content {
+                margin: 40px auto;
+                border-radius: 20px;
+                min-height: auto;
+                overflow: hidden;
+                box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            }
+
+            .modal-main-image {
+                padding: 40px;
+            }
+
+            .modal-gallery img {
+                height: 110px;
+                min-width: 110px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="header-content">
+            <a href="index.html" class="logo-link">
+                <img src="COMMEdesARCHIVES_LOGO.png" alt="Comme des Archives" class="logo">
+            </a>
+            
+            <div class="controls-wrapper">
+                <div class="search-row">
+                    <input type="text" class="search-box" id="searchBox" placeholder="Rechercher...">
+                </div>
+                <div class="filters-row">
+                    <select id="gammeFilter">
+                        <option value="">Toutes les gammes</option>
+                    </select>
+                    
+                    <select id="saisonFilter">
+                        <option value="">Toutes les saisons</option>
+                    </select>
+                    
+                    <select id="typeFilter">
+                        <option value="">Tous les types</option>
+                    </select>
+                </div>
+                <div class="color-row" id="colorFilters" aria-label="Filtrer par couleur"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Administration (visible seulement après connexion) -->
+    <div class="admin-bar admin-only" id="adminBar">
+        <button type="button" class="primary" onclick="openEditor('new')"><svg viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Nouvelle pièce</button>
+        <button type="button" onclick="openEditor('refs')">Tables</button>
+        <button type="button" onclick="adminLogout()" title="Se déconnecter">Déconnexion</button>
+    </div>
+    <div class="sheet-bg" id="loginSheet">
+        <form class="sheet" id="loginForm">
+            <h2>Connexion administrateur</h2>
+            <input type="password" id="adminPwdInput" placeholder="Mot de passe" autocomplete="current-password" required>
+            <label class="check"><input type="checkbox" id="adminRemember" checked> Rester connecté sur cet appareil</label>
+            <div class="row">
+                <button type="button" class="cancel" onclick="closeLogin()">Annuler</button>
+                <button type="submit" class="ok">Se connecter</button>
+            </div>
+            <div class="err" id="loginErr"></div>
+        </form>
+    </div>
+    <div id="editorOverlay"></div>
+
+    <!-- Visionneuse photo plein écran -->
+    <div id="photoViewer" role="dialog" aria-label="Photo en plein écran">
+        <div class="pv-stage" id="pvStage"><img id="pvImg" alt=""></div>
+        <div class="pv-bar">
+            <span id="pvCount"></span>
+            <button type="button" class="pv-btn" onclick="closeViewer()" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
+        <button type="button" class="pv-btn pv-nav pv-prev" onclick="viewerGo(-1)" aria-label="Photo précédente"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button type="button" class="pv-btn pv-nav pv-next" onclick="viewerGo(1)" aria-label="Photo suivante"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+    </div>
+
+    <a class="admin-fab" id="adminLink" href="#" title="Administration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Admin</a>
+
+    <div class="container">
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Chargement des données...</p>
+        </div>
+        <div class="product-grid" id="productGrid"></div>
+        <div class="no-products" id="noProducts" style="display: none;">
+            Aucun produit trouvé.
+        </div>
+    </div>
+
+    <div class="modal" id="productModal">
+        <button class="modal-close" onclick="closeModal()">×</button>
+        <div class="modal-wrapper">
+            <div class="modal-content">
+                <div class="modal-image-section">
+                    <div style="position:relative">
+                        <img class="modal-main-image" id="modalMainImage" src="" alt="" onclick="openViewer()">
+                        <span class="zoom-hint" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/></svg></span>
+                    </div>
+                    <div class="modal-gallery" id="modalGallery"></div>
+                </div>
+                <div class="modal-info" id="modalInfo"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Adresse de l'API COMMEdesARCHIVES (Worker Cloudflare).
+        // À remplacer par l'adresse affichée après « npx wrangler deploy ».
+        const API_URL = 'https://commedesarchives-api.jamagnaudet2.workers.dev';
+
+        let products = [];
+        let filteredProducts = [];
+
+        // ---------- Administration : mêmes pages, droits en plus après connexion ----------
+        const ADMIN_URL = `${API_URL}/admin`;
+        const API_ORIGIN = new URL(API_URL).origin;
+        const NO_PHOTO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500"><rect width="100%" height="100%" fill="#f0f0f0"/><text x="50%" y="50%" font-family="-apple-system,sans-serif" font-size="22" fill="#aaa" text-anchor="middle">Sans photo</text></svg>');
+        let adminPwd = '';
+        try { adminPwd = sessionStorage.getItem('cda_site_pwd') || localStorage.getItem('cda_site_pwd') || ''; } catch (e) { /* navigation privée */ }
+
+        async function checkAdmin(pwd) {
+            const r = await fetch(`${API_URL}/api/admin/check`, { headers: { Authorization: 'Bearer ' + encodeURIComponent(pwd) } });
+            if (r.status === 401) throw new Error('Mot de passe incorrect');
+            if (!r.ok) throw new Error('Connexion impossible (' + r.status + ')');
+        }
+        function setAdmin(on) { document.body.classList.toggle('is-admin', on); }
+        function openLogin() {
+            document.getElementById('loginErr').style.display = 'none';
+            document.getElementById('loginSheet').classList.add('open');
+            setTimeout(() => document.getElementById('adminPwdInput').focus(), 50);
+        }
+        function closeLogin() { document.getElementById('loginSheet').classList.remove('open'); }
+        function adminLogout() {
+            adminPwd = '';
+            try { sessionStorage.removeItem('cda_site_pwd'); localStorage.removeItem('cda_site_pwd'); } catch (e) { /* rien */ }
+            setAdmin(false);
+        }
+        document.getElementById('adminLink').addEventListener('click', (e) => { e.preventDefault(); openLogin(); });
+        document.getElementById('loginSheet').addEventListener('click', (e) => { if (e.target.id === 'loginSheet') closeLogin(); });
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const pwd = document.getElementById('adminPwdInput').value;
+            const err = document.getElementById('loginErr');
+            try {
+                await checkAdmin(pwd);
+                adminPwd = pwd;
+                try { (document.getElementById('adminRemember').checked ? localStorage : sessionStorage).setItem('cda_site_pwd', pwd); } catch (e2) { /* rien */ }
+                document.getElementById('adminPwdInput').value = '';
+                closeLogin();
+                setAdmin(true);
+            } catch (ex) {
+                err.textContent = ex.message;
+                err.style.display = 'block';
+            }
+        });
+        if (adminPwd) checkAdmin(adminPwd).then(() => setAdmin(true)).catch(() => adminLogout());
+
+        // Formulaire d'ajout / modification : s'ouvre par-dessus le catalogue
+        function openEditor(what) {
+            if (!adminPwd) { openLogin(); return; }
+            closeModal();
+            const overlay = document.getElementById('editorOverlay');
+            overlay.innerHTML = '';
+            const frame = document.createElement('iframe');
+            frame.title = 'Modifier';
+            frame.src = `${ADMIN_URL}?embed=1`;
+            frame.addEventListener('load', () => {
+                frame.contentWindow.postMessage({ type: 'cda-auth', password: adminPwd, open: what }, API_ORIGIN);
+            });
+            overlay.appendChild(frame);
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+        function closeEditor() {
+            const overlay = document.getElementById('editorOverlay');
+            overlay.classList.remove('open');
+            overlay.innerHTML = '';
+            document.body.style.overflow = '';
+        }
+        window.addEventListener('message', (e) => {
+            if (e.origin !== API_ORIGIN || !e.data) return;
+            if (e.data.type === 'cda-close') { closeEditor(); if (e.data.changed) loadData(true); }
+            else if (e.data.type === 'cda-logout') { closeEditor(); adminLogout(); openLogin(); }
+            else if (e.data.type === 'cda-error') { closeEditor(); alert('Administration indisponible : ' + e.data.message); }
+        });
+
+        // Échappe le texte avant de l'insérer dans la page
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        // Palette de couleurs : valeur enregistrée (anglais, comme les fiches existantes) → nom affiché + pastille
+        const COLORS = [
+          ['Black', 'Noir', '#111111'], ['White', 'Blanc', '#ffffff'], ['Ecru', 'Écru', '#efe7d6'], ['Grey', 'Gris', '#9a9a9a'],
+          ['Charcoal', 'Anthracite', '#3a3a3a'], ['Beige', 'Beige', '#d8c4a3'], ['Camel', 'Camel', '#c19a6b'], ['Brown', 'Marron', '#6b4423'],
+          ['Navy', 'Bleu marine', '#1d2a4d'], ['Blue', 'Bleu', '#2f62d6'], ['Light blue', 'Bleu clair', '#9ec5ea'], ['Green', 'Vert', '#2e7d32'],
+          ['Khaki', 'Kaki', '#6f6b3e'], ['Red', 'Rouge', '#c62828'], ['Burgundy', 'Bordeaux', '#6d1a2a'], ['Pink', 'Rose', '#ec8fb0'],
+          ['Orange', 'Orange', '#ef6c00'], ['Yellow', 'Jaune', '#f4c20d'], ['Purple', 'Violet', '#6a3d9a'],
+          ['Silver', 'Argent', 'linear-gradient(135deg,#f2f2f2,#9a9a9a)'], ['Gold', 'Or', 'linear-gradient(135deg,#f6e27a,#b8860b)'],
+          ['Multicolor', 'Multicolore', 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'],
+          ['Pattern', 'Motif', 'repeating-linear-gradient(45deg,#111 0 3px,#fff 3px 6px)'],
+        ];
+        const COLOR_ALIASES = {
+          noir: 'Black', blanc: 'White', 'écru': 'Ecru', ecru: 'Ecru', ivoire: 'Ecru', ivory: 'Ecru', 'off white': 'Ecru', 'off-white': 'Ecru',
+          gris: 'Grey', gray: 'Grey', anthracite: 'Charcoal', marron: 'Brown', 'bleu marine': 'Navy', marine: 'Navy', bleu: 'Blue',
+          'bleu clair': 'Light blue', vert: 'Green', kaki: 'Khaki', khaki: 'Khaki', rouge: 'Red', bordeaux: 'Burgundy', wine: 'Burgundy',
+          rose: 'Pink', jaune: 'Yellow', violet: 'Purple', argent: 'Silver', or: 'Gold', multicolore: 'Multicolor', multi: 'Multicolor',
+          motif: 'Pattern', check: 'Pattern', stripe: 'Pattern', stripes: 'Pattern',
+        };
+        function colorInfo(value) {
+          const v = String(value || '').trim();
+          if (!v) return null;
+          const low = v.toLowerCase();
+          const key = COLOR_ALIASES[low] || (COLORS.find((c) => c[0].toLowerCase() === low) || [])[0];
+          const c = key && COLORS.find((x) => x[0] === key);
+          return c ? { key: c[0], label: c[1], css: c[2] } : { key: v, label: v, css: null };
+        }
+        function colorDot(value) {
+          const c = colorInfo(value);
+          return c && c.css ? `<span class="cdot" style="background:${c.css}"></span>` : '';
+        }
+        let colorFilter = '';
+        let currentMainImage = null;
+
+
+        async function loadData(fresh) {
+            try {
+                // Après une modification : on contourne le cache pour voir tout de suite le résultat
+                const response = await fetch(`${API_URL}/api/articles${fresh ? '?t=' + Date.now() : ''}`);
+
+                if (!response.ok) {
+                    throw new Error(`Erreur ${response.status}`);
+                }
+
+                const data = await response.json();
+
+                const rows = Array.isArray(data.articles) ? data.articles : [];
+
+                if (rows.length > 0) {
+                    products = rows;
+                    const keep = ['gammeFilter', 'saisonFilter', 'typeFilter'].map((id) => document.getElementById(id).value);
+                    populateFilters();
+                    ['gammeFilter', 'saisonFilter', 'typeFilter'].forEach((id, i) => { document.getElementById(id).value = keep[i]; });
+                    if (fresh) filterProducts(); else { filteredProducts = [...products]; displayProducts(); }
+                    document.getElementById('loading').style.display = 'none';
+                } else {
+                    document.getElementById('loading').style.display = 'none';
+                    document.getElementById('noProducts').style.display = 'block';
+                }
+
+            } catch (error) {
+                console.error('Erreur:', error);
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('noProducts').textContent = 'Erreur de chargement des données';
+                document.getElementById('noProducts').style.display = 'block';
+            }
+        }
+
+        function displayProducts() {
+            const grid = document.getElementById('productGrid');
+            const noProducts = document.getElementById('noProducts');
+            
+            if (filteredProducts.length === 0) {
+                grid.innerHTML = '';
+                noProducts.style.display = 'block';
+                return;
+            }
+
+            noProducts.style.display = 'none';
+            grid.innerHTML = filteredProducts.map(product => {
+                const productId = product.id || product._RowNumber || product.code || Math.random().toString(36);
+                const imageUrl = product.thumb_1 || product.pic_1 || NO_PHOTO;
+                const name = product.name || product.Name || 'Produit sans nom';
+                
+                return `
+                    <div class="product-card" onclick="showProduct('${esc(productId)}')">
+                        <button type="button" class="card-edit admin-only" aria-label="Modifier" title="Modifier"
+                                onclick="event.stopPropagation(); openEditor('${esc(productId)}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+                        <img class="product-image" 
+                             src="${esc(imageUrl)}" 
+                             alt="${esc(name)}"
+                             onerror="this.onerror=null; this.src=NO_PHOTO"
+                             loading="lazy">
+                        <div class="product-info">
+                            <div class="product-code">${esc(product.code || product.Code || 'N/A')}</div>
+                            <div class="product-name">${esc(name)}</div>
+                            <div class="product-tags">
+                                ${product.gamme || product.Gamme ? `<span class="product-tag">${esc(product.gamme || product.Gamme)}</span>` : ''}
+                                ${product.color || product.Color ? `<span class="product-tag">${colorDot(product.color || product.Color)}${esc(colorInfo(product.color || product.Color).label)}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ---------- Visionneuse : pincer, double-tap, glisser, balayer ----------
+        let currentPics = [];
+        const pv = { i: 0, s: 1, x: 0, y: 0, w: 0, h: 0 };
+        const pvImg = () => document.getElementById('pvImg');
+
+        function openViewer() {
+            const src = document.getElementById('modalMainImage').src;
+            if (!currentPics.length || !src || src.startsWith('data:')) return;
+            pv.i = Math.max(0, currentPics.indexOf(src));
+            document.getElementById('photoViewer').classList.add('open');
+            showViewerPhoto();
+        }
+        function closeViewer() {
+            document.getElementById('photoViewer').classList.remove('open');
+            pvImg().removeAttribute('src');
+        }
+        function viewerGo(step) {
+            if (currentPics.length < 2) { resetZoom(true); return; }
+            pv.i = (pv.i + step + currentPics.length) % currentPics.length;
+            showViewerPhoto();
+        }
+        function showViewerPhoto() {
+            const img = pvImg();
+            img.style.transition = 'none';
+            img.onload = () => { measure(); resetZoom(false); };
+            img.src = currentPics[pv.i];
+            document.getElementById('pvCount').textContent = currentPics.length > 1 ? `${pv.i + 1} / ${currentPics.length}` : '';
+            if (img.complete) { measure(); resetZoom(false); }
+        }
+        // Position de base de l'image (ajustée à l'écran), sans zoom
+        function measure() {
+            const img = pvImg();
+            img.style.transform = 'none';
+            const r = img.getBoundingClientRect();
+            pv.bx = r.left; pv.by = r.top; pv.w = r.width; pv.h = r.height;
+        }
+        function apply(animate) {
+            const img = pvImg();
+            img.style.transition = animate ? 'transform .25s ease' : 'none';
+            img.style.transform = `translate(${pv.x}px, ${pv.y}px) scale(${pv.s})`;
+        }
+        function resetZoom(animate) { pv.s = 1; pv.x = 0; pv.y = 0; apply(animate); }
+        // Empêche l'image zoomée de sortir de l'écran
+        function clamp() {
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const w = pv.w * pv.s, h = pv.h * pv.s;
+            const left = pv.bx + pv.x, top = pv.by + pv.y;
+            if (w <= vw) pv.x = (vw - w) / 2 - pv.bx; else pv.x = Math.min(-pv.bx, Math.max(vw - w - pv.bx, pv.x));
+            if (h <= vh) pv.y = (vh - h) / 2 - pv.by; else pv.y = Math.min(-pv.by, Math.max(vh - h - pv.by, pv.y));
+        }
+        // Zoom autour d'un point de l'écran (cx, cy)
+        function zoomAt(newScale, cx, cy) {
+            newScale = Math.min(5, Math.max(1, newScale));
+            const k = newScale / pv.s;
+            pv.x = cx - pv.bx - (cx - pv.bx - pv.x) * k;
+            pv.y = cy - pv.by - (cy - pv.by - pv.y) * k;
+            pv.s = newScale;
+        }
+
+        (function () {
+            const stage = document.getElementById('photoViewer');
+            let start = null, lastTap = 0, swipe = null;
+            const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+            const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+
+            stage.addEventListener('touchstart', (e) => {
+                if (e.target.closest('.pv-btn')) return;
+                e.preventDefault();
+                const t = e.touches;
+                if (t.length === 2) {
+                    swipe = null;
+                    start = { d: dist(t), s: pv.s, m: mid(t), x: pv.x, y: pv.y };
+                } else if (t.length === 1) {
+                    const now = Date.now();
+                    if (now - lastTap < 280) { // double-tap
+                        if (pv.s > 1) resetZoom(true); else { zoomAt(2.5, t[0].clientX, t[0].clientY); clamp(); apply(true); }
+                        lastTap = 0; start = null; swipe = null; return;
+                    }
+                    lastTap = now;
+                    start = { px: t[0].clientX, py: t[0].clientY, x: pv.x, y: pv.y };
+                    swipe = pv.s === 1 ? { x: t[0].clientX, y: t[0].clientY, dx: 0, dy: 0 } : null;
+                }
+            }, { passive: false });
+
+            stage.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const t = e.touches;
+                if (!start) return;
+                if (t.length === 2 && start.d) {
+                    const m = mid(t);
+                    pv.s = start.s; pv.x = start.x + (m.x - start.m.x); pv.y = start.y + (m.y - start.m.y);
+                    zoomAt(start.s * dist(t) / start.d, m.x, m.y);
+                    apply(false);
+                } else if (t.length === 1 && start.px != null) {
+                    const dx = t[0].clientX - start.px, dy = t[0].clientY - start.py;
+                    if (swipe) { // pas de zoom : on accompagne le geste (photo suivante / fermer)
+                        swipe.dx = dx; swipe.dy = dy;
+                        const down = Math.abs(dy) > Math.abs(dx) && dy > 0;
+                        pvImg().style.transition = 'none';
+                        pvImg().style.transform = down ? `translate(0, ${dy}px) scale(${1 - Math.min(dy, 400) / 1600})` : `translate(${dx}px, 0)`;
+                        stage.style.background = down ? `rgba(0,0,0,${1 - Math.min(dy, 400) / 600})` : '#000';
+                    } else { pv.x = start.x + dx; pv.y = start.y + dy; apply(false); }
+                }
+            }, { passive: false });
+
+            stage.addEventListener('touchend', (e) => {
+                if (e.touches.length === 1) { // passage de 2 doigts à 1 : on continue à déplacer
+                    start = { px: e.touches[0].clientX, py: e.touches[0].clientY, x: pv.x, y: pv.y };
+                    swipe = null; return;
+                }
+                if (e.touches.length) return;
+                stage.style.background = '#000';
+                if (swipe) {
+                    const { dx, dy } = swipe;
+                    if (dy > 120 && Math.abs(dy) > Math.abs(dx)) closeViewer();
+                    else if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) viewerGo(dx < 0 ? 1 : -1);
+                    else resetZoom(true);
+                } else if (pv.s <= 1.02) resetZoom(true);
+                else { clamp(); apply(true); }
+                start = null; swipe = null;
+            });
+
+            // Ordinateur : molette pour zoomer, glisser pour se déplacer, flèches, Échap
+            stage.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                zoomAt(pv.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+                if (pv.s === 1) resetZoom(false); else { clamp(); apply(false); }
+            }, { passive: false });
+            let drag = null;
+            stage.addEventListener('mousedown', (e) => { if (!e.target.closest('.pv-btn')) drag = { px: e.clientX, py: e.clientY, x: pv.x, y: pv.y }; });
+            window.addEventListener('mousemove', (e) => { if (drag && pv.s > 1) { pv.x = drag.x + e.clientX - drag.px; pv.y = drag.y + e.clientY - drag.py; apply(false); } });
+            window.addEventListener('mouseup', () => { if (drag) { if (pv.s > 1) { clamp(); apply(true); } drag = null; } });
+            stage.addEventListener('dblclick', (e) => { if (e.target.closest('.pv-btn')) return; if (pv.s > 1) resetZoom(true); else { zoomAt(2.5, e.clientX, e.clientY); clamp(); apply(true); } });
+            window.addEventListener('keydown', (e) => {
+                if (!stage.classList.contains('open')) return;
+                if (e.key === 'Escape') { e.stopPropagation(); closeViewer(); }
+                if (e.key === 'ArrowRight') viewerGo(1);
+                if (e.key === 'ArrowLeft') viewerGo(-1);
+            }, true);
+            window.addEventListener('resize', () => { if (stage.classList.contains('open')) { measure(); resetZoom(false); } });
+        })();
+
+        function changeMainImage(src) {
+            const mainImage = document.getElementById('modalMainImage');
+            mainImage.style.opacity = '0';
+            setTimeout(() => {
+                mainImage.src = src;
+                mainImage.style.transition = 'opacity 0.3s ease';
+                mainImage.style.opacity = '1';
+            }, 150);
+
+            document.querySelectorAll('.modal-gallery img').forEach(img => {
+                img.classList.remove('active');
+                if (img.dataset.full === src) {
+                    img.classList.add('active');
+                }
+            });
+        }
+
+        function showProduct(id) {
+            const product = products.find(p => 
+                p.id === id || 
+                p._RowNumber === id || 
+                p.code === id ||
+                (p.id || p._RowNumber || p.code || '').toString() === id.toString()
+            );
+            
+            if (!product) {
+                console.warn('Produit non trouvé:', id);
+                return;
+            }
+
+            const modal = document.getElementById('productModal');
+            const mainImage = document.getElementById('modalMainImage');
+            const gallery = document.getElementById('modalGallery');
+            const info = document.getElementById('modalInfo');
+
+            currentMainImage = product.pic_1 || product.Pic_1 || NO_PHOTO;
+            mainImage.src = currentMainImage;
+            mainImage.style.opacity = '1';
+
+            // Grande version pour l'image principale, miniature pour la galerie
+            const pics = [1, 2, 3, 4, 5, 6]
+                .map(n => ({ full: product['pic_' + n], thumb: product['thumb_' + n] || product['pic_' + n] }))
+                .filter(pic => pic.full);
+            
+            currentPics = pics.map((p) => p.full);
+            gallery.innerHTML = pics.map((pic, index) => 
+                `<img src="${esc(pic.thumb)}" 
+                      data-full="${esc(pic.full)}"
+                      onclick="changeMainImage(this.dataset.full)" 
+                      class="${index === 0 ? 'active' : ''}"
+                      loading="lazy" 
+                      onerror="this.style.display='none'">`
+            ).join('');
+
+            const getName = (p) => p.name || p.Name || 'Produit sans nom';
+            const getCode = (p) => p.code || p.Code || 'N/A';
+            const getGamme = (p) => p.gamme || p.Gamme;
+            const getSaison = (p) => p.saison || p.Saison;
+            const getType = (p) => p.type || p.Type;
+            const getNum = (p) => p.num || p.Num;
+            const getCollab = (p) => p.collab || p.Collab;
+            const getMaterial = (p) => p.material || p.Material;
+            const getColor = (p) => p.color || p.Color;
+            const getAd = (p) => p.ad || p.Ad || p.AD;
+            const getOcr = (p) => p.ocr || p.Ocr || p.OCR;
+
+            info.innerHTML = `
+                <div class="modal-header">
+                    <h2>${esc(getName(product))}</h2>
+                    <div class="modal-code">${esc(getCode(product))}</div>
+                </div>
+                
+                <div class="info-grid">
+                    ${getGamme(product) ? `<div class="info-item"><strong>Gamme</strong><span>${esc(getGamme(product))}</span></div>` : ''}
+                    ${getSaison(product) ? `<div class="info-item"><strong>Saison</strong><span>${esc(getSaison(product))}</span></div>` : ''}
+                    ${getType(product) ? `<div class="info-item"><strong>Type</strong><span>${esc(getType(product))}</span></div>` : ''}
+                    ${getNum(product) ? `<div class="info-item"><strong>Numéro</strong><span>${esc(getNum(product))}</span></div>` : ''}
+                    ${getCollab(product) ? `<div class="info-item"><strong>Collaboration</strong><span>${esc(getCollab(product))}</span></div>` : ''}
+                    ${getMaterial(product) ? `<div class="info-item"><strong>Composition</strong><span>${esc(getMaterial(product))}</span></div>` : ''}
+                    ${getColor(product) ? `<div class="info-item"><strong>Couleur</strong><span>${colorDot(getColor(product))}${esc(colorInfo(getColor(product)).label)}</span></div>` : ''}
+                    ${getAd(product) ? `<div class="info-item"><strong>AD</strong><span>${esc(getAd(product))}</span></div>` : ''}
+                    ${getOcr(product) ? `<div class="info-item"><strong>OCR</strong><span>${esc(getOcr(product))}</span></div>` : ''}
+                </div>
+                ${product.id ? `<button type="button" class="modal-edit admin-only" onclick="openEditor('${esc(product.id)}')"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Modifier cette pièce</button>` : ''}
+            `;
+
+            modal.classList.add('active');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeModal() {
+            document.getElementById('productModal').classList.remove('active');
+            document.body.style.overflow = '';
+        }
+
+        function populateFilters() {
+            const getGamme = (p) => p.gamme || p.Gamme;
+            const getSaison = (p) => p.saison || p.Saison;
+            const getType = (p) => p.type || p.Type;
+
+            const gammes = [...new Set(products.map(getGamme).filter(Boolean))].sort();
+            const saisons = [...new Set(products.map(getSaison).filter(Boolean))].sort();
+            const types = [...new Set(products.map(getType).filter(Boolean))].sort();
+
+            document.getElementById('gammeFilter').innerHTML = 
+                '<option value="">Toutes les gammes</option>' +
+                gammes.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('');
+
+            document.getElementById('saisonFilter').innerHTML = 
+                '<option value="">Toutes les saisons</option>' +
+                saisons.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+
+            document.getElementById('typeFilter').innerHTML = 
+                '<option value="">Tous les types</option>' +
+                types.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+
+            renderColorFilters();
+            
+            applyURLFilters();
+        }
+
+        // Pastilles de couleur cliquables (seulement les couleurs présentes)
+        function renderColorFilters() {
+            const present = new Map();
+            for (const p of products) {
+                const c = colorInfo(p.color || p.Color);
+                if (c && c.css && !present.has(c.key)) present.set(c.key, c);
+            }
+            const order = COLORS.map((c) => c[0]);
+            const list = [...present.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+            document.getElementById('colorFilters').innerHTML = list.length < 2 ? '' : list.map((c) =>
+                `<button type="button" class="color-filter ${colorFilter === c.key ? 'on' : ''}" data-key="${esc(c.key)}" title="${esc(c.label)}" aria-label="${esc(c.label)}" style="background:${c.css}"></button>`).join('');
+        }
+        document.getElementById('colorFilters').addEventListener('click', (e) => {
+            const b = e.target.closest('.color-filter');
+            if (!b) return;
+            colorFilter = colorFilter === b.dataset.key ? '' : b.dataset.key;
+            renderColorFilters();
+            filterProducts();
+        });
+
+        function filterProducts() {
+            const search = document.getElementById('searchBox').value.toLowerCase();
+            const gamme = document.getElementById('gammeFilter').value;
+            const saison = document.getElementById('saisonFilter').value;
+            const type = document.getElementById('typeFilter').value;
+
+            filteredProducts = products.filter(product => {
+                const matchSearch = !search || 
+                    (product.name && product.name.toLowerCase().includes(search)) ||
+                    (product.Name && product.Name.toLowerCase().includes(search)) ||
+                    (product.code && product.code.toLowerCase().includes(search)) ||
+                    (product.Code && product.Code.toLowerCase().includes(search)) ||
+                    (product.color && product.color.toLowerCase().includes(search)) ||
+                    (product.Color && product.Color.toLowerCase().includes(search));
+                
+                const matchGamme = !gamme || (product.gamme === gamme || product.Gamme === gamme);
+                const matchSaison = !saison || (product.saison === saison || product.Saison === saison);
+                const matchType = !type || (product.type === type || product.Type === type);
+                const pc = colorInfo(product.color || product.Color);
+                const matchColor = !colorFilter || (pc && pc.key === colorFilter);
+                const matchColorWord = !search || (pc && pc.label.toLowerCase().includes(search));
+
+                return (matchSearch || matchColorWord) && matchGamme && matchSaison && matchType && matchColor;
+            });
+
+            displayProducts();
+        }
+
+        function applyURLFilters() {
+            const params = new URLSearchParams(window.location.search);
+            const gamme = params.get('gamme');
+            const id = params.get('id');
+            
+            if (gamme) {
+                document.getElementById('gammeFilter').value = gamme;
+                filterProducts();
+            }
+            
+            if (id) {
+                setTimeout(() => showProduct(id), 100);
+            }
+        }
+
+        document.getElementById('searchBox').addEventListener('input', filterProducts);
+        document.getElementById('gammeFilter').addEventListener('change', filterProducts);
+        document.getElementById('saisonFilter').addEventListener('change', filterProducts);
+        document.getElementById('typeFilter').addEventListener('change', filterProducts);
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { closeModal(); closeLogin(); }
+        });
+
+        document.getElementById('productModal').addEventListener('click', (e) => {
+            if (e.target.id === 'productModal') {
+                closeModal();
+            }
+        });
+
+        loadData();
+    </script>
+</body>
+</html>
