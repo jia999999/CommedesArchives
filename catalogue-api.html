@@ -39,6 +39,37 @@
         }
         .admin-fab:hover, .admin-fab:active { opacity: 1; }
         .admin-fab svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        /* ----- Visionneuse photo plein écran (seul endroit où le zoom est permis) ----- */
+        .modal-main-image { cursor: zoom-in; }
+        .zoom-hint {
+            position: absolute; right: 12px; bottom: 12px; z-index: 2; pointer-events: none;
+            width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.9);
+            display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+        }
+        .zoom-hint svg, .pv-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        #photoViewer {
+            position: fixed; inset: 0; z-index: 4000; background: #000; display: none;
+            touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none;
+        }
+        #photoViewer.open { display: block; }
+        #photoViewer .pv-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+        #photoViewer img {
+            max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 0 0;
+            will-change: transform; -webkit-user-drag: none; pointer-events: none;
+        }
+        #photoViewer .pv-bar {
+            position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+            padding: calc(10px + env(safe-area-inset-top)) 14px 10px; color: #fff;
+            background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); font-size: 15px;
+        }
+        .pv-btn {
+            width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+            background: rgba(255,255,255,.14); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+        }
+        .pv-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; }
+        .pv-prev { left: 14px; } .pv-next { right: 14px; }
+        @media (hover: none) { .pv-nav { display: none; } }
+
         /* ----- Mode admin (après connexion) : mêmes pages, droits en plus ----- */
         .admin-only { display: none !important; }
         body.is-admin .admin-only { display: inline-flex !important; }
@@ -728,6 +759,17 @@
     </div>
     <div id="editorOverlay"></div>
 
+    <!-- Visionneuse photo plein écran -->
+    <div id="photoViewer" role="dialog" aria-label="Photo en plein écran">
+        <div class="pv-stage" id="pvStage"><img id="pvImg" alt=""></div>
+        <div class="pv-bar">
+            <span id="pvCount"></span>
+            <button type="button" class="pv-btn" onclick="closeViewer()" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </div>
+        <button type="button" class="pv-btn pv-nav pv-prev" onclick="viewerGo(-1)" aria-label="Photo précédente"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button type="button" class="pv-btn pv-nav pv-next" onclick="viewerGo(1)" aria-label="Photo suivante"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+    </div>
+
     <a class="admin-fab" id="adminLink" href="#" title="Administration"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Admin</a>
 
     <div class="container">
@@ -746,7 +788,10 @@
         <div class="modal-wrapper">
             <div class="modal-content">
                 <div class="modal-image-section">
-                    <img class="modal-main-image" id="modalMainImage" src="" alt="">
+                    <div style="position:relative">
+                        <img class="modal-main-image" id="modalMainImage" src="" alt="" onclick="openViewer()">
+                        <span class="zoom-hint" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M11 8v6"/><path d="M8 11h6"/></svg></span>
+                    </div>
                     <div class="modal-gallery" id="modalGallery"></div>
                 </div>
                 <div class="modal-info" id="modalInfo"></div>
@@ -942,6 +987,148 @@
             }).join('');
         }
 
+        // ---------- Visionneuse : pincer, double-tap, glisser, balayer ----------
+        let currentPics = [];
+        const pv = { i: 0, s: 1, x: 0, y: 0, w: 0, h: 0 };
+        const pvImg = () => document.getElementById('pvImg');
+
+        function openViewer() {
+            const src = document.getElementById('modalMainImage').src;
+            if (!currentPics.length || !src || src.startsWith('data:')) return;
+            pv.i = Math.max(0, currentPics.indexOf(src));
+            document.getElementById('photoViewer').classList.add('open');
+            showViewerPhoto();
+        }
+        function closeViewer() {
+            document.getElementById('photoViewer').classList.remove('open');
+            pvImg().removeAttribute('src');
+        }
+        function viewerGo(step) {
+            if (currentPics.length < 2) { resetZoom(true); return; }
+            pv.i = (pv.i + step + currentPics.length) % currentPics.length;
+            showViewerPhoto();
+        }
+        function showViewerPhoto() {
+            const img = pvImg();
+            img.style.transition = 'none';
+            img.onload = () => { measure(); resetZoom(false); };
+            img.src = currentPics[pv.i];
+            document.getElementById('pvCount').textContent = currentPics.length > 1 ? `${pv.i + 1} / ${currentPics.length}` : '';
+            if (img.complete) { measure(); resetZoom(false); }
+        }
+        // Position de base de l'image (ajustée à l'écran), sans zoom
+        function measure() {
+            const img = pvImg();
+            img.style.transform = 'none';
+            const r = img.getBoundingClientRect();
+            pv.bx = r.left; pv.by = r.top; pv.w = r.width; pv.h = r.height;
+        }
+        function apply(animate) {
+            const img = pvImg();
+            img.style.transition = animate ? 'transform .25s ease' : 'none';
+            img.style.transform = `translate(${pv.x}px, ${pv.y}px) scale(${pv.s})`;
+        }
+        function resetZoom(animate) { pv.s = 1; pv.x = 0; pv.y = 0; apply(animate); }
+        // Empêche l'image zoomée de sortir de l'écran
+        function clamp() {
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const w = pv.w * pv.s, h = pv.h * pv.s;
+            const left = pv.bx + pv.x, top = pv.by + pv.y;
+            if (w <= vw) pv.x = (vw - w) / 2 - pv.bx; else pv.x = Math.min(-pv.bx, Math.max(vw - w - pv.bx, pv.x));
+            if (h <= vh) pv.y = (vh - h) / 2 - pv.by; else pv.y = Math.min(-pv.by, Math.max(vh - h - pv.by, pv.y));
+        }
+        // Zoom autour d'un point de l'écran (cx, cy)
+        function zoomAt(newScale, cx, cy) {
+            newScale = Math.min(5, Math.max(1, newScale));
+            const k = newScale / pv.s;
+            pv.x = cx - pv.bx - (cx - pv.bx - pv.x) * k;
+            pv.y = cy - pv.by - (cy - pv.by - pv.y) * k;
+            pv.s = newScale;
+        }
+
+        (function () {
+            const stage = document.getElementById('photoViewer');
+            let start = null, lastTap = 0, swipe = null;
+            const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+            const mid = (t) => ({ x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+
+            stage.addEventListener('touchstart', (e) => {
+                if (e.target.closest('.pv-btn')) return;
+                e.preventDefault();
+                const t = e.touches;
+                if (t.length === 2) {
+                    swipe = null;
+                    start = { d: dist(t), s: pv.s, m: mid(t), x: pv.x, y: pv.y };
+                } else if (t.length === 1) {
+                    const now = Date.now();
+                    if (now - lastTap < 280) { // double-tap
+                        if (pv.s > 1) resetZoom(true); else { zoomAt(2.5, t[0].clientX, t[0].clientY); clamp(); apply(true); }
+                        lastTap = 0; start = null; swipe = null; return;
+                    }
+                    lastTap = now;
+                    start = { px: t[0].clientX, py: t[0].clientY, x: pv.x, y: pv.y };
+                    swipe = pv.s === 1 ? { x: t[0].clientX, y: t[0].clientY, dx: 0, dy: 0 } : null;
+                }
+            }, { passive: false });
+
+            stage.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const t = e.touches;
+                if (!start) return;
+                if (t.length === 2 && start.d) {
+                    const m = mid(t);
+                    pv.s = start.s; pv.x = start.x + (m.x - start.m.x); pv.y = start.y + (m.y - start.m.y);
+                    zoomAt(start.s * dist(t) / start.d, m.x, m.y);
+                    apply(false);
+                } else if (t.length === 1 && start.px != null) {
+                    const dx = t[0].clientX - start.px, dy = t[0].clientY - start.py;
+                    if (swipe) { // pas de zoom : on accompagne le geste (photo suivante / fermer)
+                        swipe.dx = dx; swipe.dy = dy;
+                        const down = Math.abs(dy) > Math.abs(dx) && dy > 0;
+                        pvImg().style.transition = 'none';
+                        pvImg().style.transform = down ? `translate(0, ${dy}px) scale(${1 - Math.min(dy, 400) / 1600})` : `translate(${dx}px, 0)`;
+                        stage.style.background = down ? `rgba(0,0,0,${1 - Math.min(dy, 400) / 600})` : '#000';
+                    } else { pv.x = start.x + dx; pv.y = start.y + dy; apply(false); }
+                }
+            }, { passive: false });
+
+            stage.addEventListener('touchend', (e) => {
+                if (e.touches.length === 1) { // passage de 2 doigts à 1 : on continue à déplacer
+                    start = { px: e.touches[0].clientX, py: e.touches[0].clientY, x: pv.x, y: pv.y };
+                    swipe = null; return;
+                }
+                if (e.touches.length) return;
+                stage.style.background = '#000';
+                if (swipe) {
+                    const { dx, dy } = swipe;
+                    if (dy > 120 && Math.abs(dy) > Math.abs(dx)) closeViewer();
+                    else if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy)) viewerGo(dx < 0 ? 1 : -1);
+                    else resetZoom(true);
+                } else if (pv.s <= 1.02) resetZoom(true);
+                else { clamp(); apply(true); }
+                start = null; swipe = null;
+            });
+
+            // Ordinateur : molette pour zoomer, glisser pour se déplacer, flèches, Échap
+            stage.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                zoomAt(pv.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+                if (pv.s === 1) resetZoom(false); else { clamp(); apply(false); }
+            }, { passive: false });
+            let drag = null;
+            stage.addEventListener('mousedown', (e) => { if (!e.target.closest('.pv-btn')) drag = { px: e.clientX, py: e.clientY, x: pv.x, y: pv.y }; });
+            window.addEventListener('mousemove', (e) => { if (drag && pv.s > 1) { pv.x = drag.x + e.clientX - drag.px; pv.y = drag.y + e.clientY - drag.py; apply(false); } });
+            window.addEventListener('mouseup', () => { if (drag) { if (pv.s > 1) { clamp(); apply(true); } drag = null; } });
+            stage.addEventListener('dblclick', (e) => { if (e.target.closest('.pv-btn')) return; if (pv.s > 1) resetZoom(true); else { zoomAt(2.5, e.clientX, e.clientY); clamp(); apply(true); } });
+            window.addEventListener('keydown', (e) => {
+                if (!stage.classList.contains('open')) return;
+                if (e.key === 'Escape') { e.stopPropagation(); closeViewer(); }
+                if (e.key === 'ArrowRight') viewerGo(1);
+                if (e.key === 'ArrowLeft') viewerGo(-1);
+            }, true);
+            window.addEventListener('resize', () => { if (stage.classList.contains('open')) { measure(); resetZoom(false); } });
+        })();
+
         function changeMainImage(src) {
             const mainImage = document.getElementById('modalMainImage');
             mainImage.style.opacity = '0';
@@ -986,6 +1173,7 @@
                 .map(n => ({ full: product['pic_' + n], thumb: product['thumb_' + n] || product['pic_' + n] }))
                 .filter(pic => pic.full);
             
+            currentPics = pics.map((p) => p.full);
             gallery.innerHTML = pics.map((pic, index) => 
                 `<img src="${esc(pic.thumb)}" 
                       data-full="${esc(pic.full)}"
