@@ -621,7 +621,8 @@ function formatArticle(env, url, a, photos, admin) {
   }
   const sorted = [...photos].sort((x, y) => x.position - y.position);
   for (const p of sorted) {
-    const cut = CUT_SHOWN.has(p.cut_state) && p.key_cut_web;
+    // SHOW_CUTOUTS = "0" (wrangler.toml) : le site affiche les photos d'origine, les détourages restent enregistrés
+    const cut = env.SHOW_CUTOUTS !== '0' && CUT_SHOWN.has(p.cut_state) && p.key_cut_web;
     const v = cut && p.cut_at ? `?v=${p.cut_at}` : '';
     out[`pic_${p.position}`] = imageUrl(env, url, cut ? p.key_cut_web : p.key_web) + v;
     out[`thumb_${p.position}`] = imageUrl(env, url, cut ? (p.key_cut_thumb || p.key_cut_web) : p.key_thumb) + v;

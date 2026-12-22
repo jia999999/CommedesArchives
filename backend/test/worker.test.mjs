@@ -543,3 +543,15 @@ test('détourage : erreur claire si Cloudflare Images n\'est pas branché', asyn
   assert.equal(r.status, 500);
   assert.match((await r.json()).error, /IMAGES/);
 });
+
+test('SHOW_CUTOUTS = "0" : le site affiche les photos d\'origine, le détourage reste enregistré', async () => {
+  const env = makeEnv({ SHOW_CUTOUTS: '0' });
+  const a = await createArticle(env);
+  await uploadPhoto(env, a.id, 1);
+  const art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' } })).json()).article;
+  assert.match(art.pic_1, /\/web\.webp$/);
+  assert.equal(art.cut_state_1, 'auto');
+  assert.match(art.cut_1, /cut-web/);
+  const pub = (await (await call(env, 'GET', `/api/articles/${a.id}`, { auth: false })).json()).article;
+  assert.match(pub.pic_1, /\/web\.webp$/);
+});
