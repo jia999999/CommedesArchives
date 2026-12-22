@@ -11,5 +11,8 @@ jobs:
           html=$(curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/admin)
           echo "$html" | grep -q -- '--ink: #111111' && echo "OK thème injecté" || { echo "ÉCHEC thème absent"; exit 1; }
           echo "$html" | grep -q '__THEME__' && { echo "ÉCHEC marqueur non remplacé"; exit 1; } || echo "OK marqueur remplacé"
+          echo "$html" | grep -q 'gesturestart' && echo "OK blocage du zoom présent" || { echo "ÉCHEC blocage du zoom absent"; exit 1; }
+          echo "$html" | grep -q '__APP_JS__' && { echo "ÉCHEC marqueur app.js non remplacé"; exit 1; } || echo "OK app.js intégré"
           curl -s https://commedesarchives-api.jamagnaudet2.workers.dev/api/health
           echo; curl -s -o /dev/null -w "theme.css du site : HTTP %{http_code}\n" https://jia999999.github.io/CommedesArchives/theme.css
+          curl -s -o /dev/null -w "app.js du site : HTTP %{http_code}\n" https://jia999999.github.io/CommedesArchives/app.js
