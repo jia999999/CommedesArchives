@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 
 // Test uniquement : faux Cloudflare Images avec sharp (le « détourage » efface la couleur du coin de l'image)
 const sharp = createRequire(import.meta.url)(process.env.SHARP_PATH || '/opt/npm-tools/node_modules/sharp');
+const SEG_TOL = Number(process.env.SEG_TOL || 30);
 const fakeImages = {
   async info(stream) { const m = await sharp(Buffer.from(await new Response(stream).arrayBuffer())).metadata(); return { format: 'image/' + m.format, width: m.width, height: m.height }; },
   input(stream) {
@@ -25,7 +26,7 @@ const fakeImages = {
         if (opts.segment) {
           const { data, info } = await img.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
           const [r, g, b] = [data[0], data[1], data[2]];
-          for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 30) data[i + 3] = 0;
+          for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < SEG_TOL) data[i + 3] = 0;
           img = sharp(data, { raw: info });
         }
         if (opts.trim) {

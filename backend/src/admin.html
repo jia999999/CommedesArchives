@@ -104,6 +104,7 @@
   .cut-card .cut-level { padding: 6px 6px 8px; text-align: center; }
   .cut-card .cut-level span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
   .cut-card .cut-level .cut-acts { padding: 4px 0; }
+  .cut-card .cut-acts.two { grid-template-columns: 1fr 1fr; }
   .cut-card .cut-cancel { border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 2px 6px; }
   .cut-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; }
   .slot .pos { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.7); color: var(--on-ink); font-size: 11px; border-radius: 3px; padding: 1px 6px; z-index: 1; }
@@ -345,7 +346,7 @@
       <button class="btn small" id="cutAllBtn">Tout valider</button>
     </div>
     <div class="cut-tabs" id="cutTabs"></div>
-    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : choisir un détourage plus doux (garde plus de matière, rebouche les trous).</p>
+    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : essayer une autre méthode — <b>Fort</b> (IA), <b>Moyen</b> (IA + couleurs, récupère les morceaux oubliés), <b>Doux</b> (sans IA, retire seulement la couleur du fond). Tu vois un aperçu, puis tu valides.</p>
     <div class="cut-grid" id="cutGrid"></div>
   </section>
 
@@ -1429,33 +1430,42 @@
     return art;
   }
 
-  // Détourage plus doux : on part du détourage fort (non recadré) et on garde plus de matière :
-  //  - les trous à l'intérieur du vêtement sont rebouchés (lettres, motifs, zones claires)
-  //  - le contour est élargi (moyen : un peu, doux : nettement)
-  const SOFT = { moyen: { min: 64, grow: 0.006 }, doux: { min: 16, grow: 0.018 } };
-
+  // ---------- Trois façons de détourer (aperçu d'abord, enregistrement seulement sur « Valider ») ----------
+  //  fort  : l'IA (Cloudflare Images, BiRefNet), recadrée autour du vêtement
+  //  moyen : l'IA + les parties du vêtement qu'elle a jetées, retrouvées par leur couleur (différente du fond)
+  //  doux  : sans IA, on retire seulement le fond à partir de ses couleurs, en partant des bords de la photo
   async function bitmapFrom(blobOrUrl) {
     const blob = typeof blobOrUrl === 'string' ? await (await fetch(blobOrUrl)).blob() : blobOrUrl;
     return createImageBitmap(blob);
   }
 
-  function growMask(m, W, H, r) {
-    // Dilatation carrée de rayon r (deux passes séparées, distance au pixel plein le plus proche)
-    if (r < 1) return m;
-    const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
-    for (let y = 0; y < H; y++) {
-      const o = y * W;
-      let last = -1e9;
-      for (let x = 0; x < W; x++) { if (m[o + x]) last = x; if (x - last <= r) tmp[o + x] = 1; }
-      last = 1e9;
-      for (let x = W - 1; x >= 0; x--) { if (m[o + x]) last = x; if (last - x <= r) tmp[o + x] = 1; }
+  // Morceaux connexes des pixels où test(i) est vrai : { label, sizes }
+  function regions(W, H, test) {
+    const N = W * H, label = new Int32Array(N), q = new Int32Array(N), sizes = [0];
+    for (let s0 = 0; s0 < N; s0++) {
+      if (label[s0] || !test(s0)) continue;
+      const id = sizes.length;
+      let head = 0, tail = 0;
+      label[s0] = id; q[tail++] = s0;
+      while (head < tail) {
+        const i = q[head++], x = i % W;
+        if (x > 0 && !label[i - 1] && test(i - 1)) { label[i - 1] = id; q[tail++] = i - 1; }
+        if (x < W - 1 && !label[i + 1] && test(i + 1)) { label[i + 1] = id; q[tail++] = i + 1; }
+        if (i >= W && !label[i - W] && test(i - W)) { label[i - W] = id; q[tail++] = i - W; }
+        if (i < N - W && !label[i + W] && test(i + W)) { label[i + W] = id; q[tail++] = i + W; }
+      }
+      sizes.push(tail);
     }
-    for (let x = 0; x < W; x++) {
-      let last = -1e9;
-      for (let y = 0; y < H; y++) { if (tmp[y * W + x]) last = y; if (y - last <= r) out[y * W + x] = 1; }
-      last = 1e9;
-      for (let y = H - 1; y >= 0; y--) { if (tmp[y * W + x]) last = y; if (last - y <= r) out[y * W + x] = 1; }
-    }
+    return { label, sizes };
+  }
+
+  // Rebouche les petits trous (lettres, motifs), pas les grands espaces vides (entre un bras et le corps)
+  function fillSmallHoles(m, W, H, maxShare) {
+    const full = fillHoles(m, W, H);
+    const { label, sizes } = regions(W, H, (i) => full[i] && !m[i]);
+    const out = new Uint8Array(m);
+    const max = maxShare * W * H;
+    for (let i = 0; i < out.length; i++) if (label[i] && sizes[label[i]] <= max) out[i] = 1;
     return out;
   }
 
@@ -1479,6 +1489,73 @@
     return out;
   }
 
+  // Couleurs du fond : pixels du pourtour de la photo, regroupés en quelques teintes dominantes
+  function backgroundColors(d, W, H) {
+    const band = Math.max(2, Math.round(0.02 * Math.min(W, H)));
+    const step = Math.max(1, Math.round((2 * (W + H) * band) / 30000));
+    const bins = new Map();
+    let total = 0;
+    const add = (x, y) => {
+      const i = (y * W + x) * 4;
+      const k = ((d[i] >> 4) << 8) | ((d[i + 1] >> 4) << 4) | (d[i + 2] >> 4);
+      let b = bins.get(k);
+      if (!b) bins.set(k, (b = { n: 0, r: 0, g: 0, b: 0 }));
+      b.n++; b.r += d[i]; b.g += d[i + 1]; b.b += d[i + 2]; total++;
+    };
+    let c = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (x >= band && x < W - band && y >= band && y < H - band) { x = W - band - 1; continue; }
+      if (c++ % step === 0) add(x, y);
+    }
+    const sorted = [...bins.values()].sort((a, b) => b.n - a.n);
+    const out = [];
+    let covered = 0;
+    for (const b of sorted) {
+      out.push([b.r / b.n, b.g / b.n, b.b / b.n]);
+      covered += b.n;
+      if (covered >= total * 0.92 || out.length >= 16) break;
+    }
+    return out;
+  }
+
+  function distanceToBackground(d, W, H, colors) {
+    const dist = new Float32Array(W * H);
+    for (let p = 0, i = 0; p < dist.length; p++, i += 4) {
+      let best = 1e9;
+      for (const c of colors) {
+        const dr = d[i] - c[0], dg = d[i + 1] - c[1], db = d[i + 2] - c[2];
+        const v = dr * dr + dg * dg + db * db;
+        if (v < best) best = v;
+      }
+      dist[p] = Math.sqrt(best);
+    }
+    return dist;
+  }
+
+  // Garde seulement les morceaux importants (enlève les poussières)
+  function keepBigParts(m, W, H, minShare) {
+    const label = new Int32Array(W * H);
+    const q = new Int32Array(W * H);
+    const sizes = [0];
+    for (let s0 = 0; s0 < m.length; s0++) {
+      if (!m[s0] || label[s0]) continue;
+      const id = sizes.length;
+      let head = 0, tail = 0, n = 0;
+      label[s0] = id; q[tail++] = s0;
+      while (head < tail) {
+        const i = q[head++], x = i % W; n++;
+        const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < W * (H - 1) ? i + W : -1];
+        for (const j of nb) if (j >= 0 && m[j] && !label[j]) { label[j] = id; q[tail++] = j; }
+      }
+      sizes.push(n);
+    }
+    const biggest = Math.max(0, ...sizes);
+    const keep = sizes.map((n) => n >= minShare * W * H || n === biggest);
+    const out = new Uint8Array(W * H);
+    for (let i = 0; i < out.length; i++) out[i] = label[i] && keep[label[i]] ? 1 : 0;
+    return out;
+  }
+
   async function encodeCanvas(canvas, quality) {
     let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
     if (blob && blob.type === 'image/webp') return { blob, ext: 'webp' };
@@ -1487,66 +1564,137 @@
     return { blob, ext: 'png' };
   }
 
-  async function softCutout(id, pos, level) {
-    if (level === 'fort') return makeCutout(id, pos);
-    const cfg = SOFT[level];
+  // Calcule un aperçu (rien n'est enregistré) : { level, canvas, url }
+  async function previewCut(id, pos, level) {
     const a = articles.find((x) => x.id === id);
-    // 1. Détourage fort non recadré (même taille que la photo web)
-    const res = await fetch(`/api/admin/articles/${id}/photos/${pos}/cutout?dry=1`, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + encodeURIComponent(password), 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'make' }),
-    });
-    if (!res.ok) { let m = 'Erreur ' + res.status; try { m = (await res.json()).error || m; } catch { /* vide */ } throw new Error(m); }
-    const [maskBmp, plainBmp] = await Promise.all([bitmapFrom(await res.blob()), bitmapFrom(a['plain_' + pos])]);
-    const W = maskBmp.width, H = maskBmp.height;
+    const plainBmp = await bitmapFrom(a['plain_' + pos]);
+    let W = plainBmp.width, H = plainBmp.height;
+    let modelAlpha = null;
+    if (level !== 'doux') {
+      const res = await fetch(`/api/admin/articles/${id}/photos/${pos}/cutout?dry=1`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + encodeURIComponent(password), 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'make' }),
+      });
+      if (!res.ok) { let m = 'Erreur ' + res.status; try { m = (await res.json()).error || m; } catch { /* vide */ } throw new Error(m); }
+      const maskBmp = await bitmapFrom(await res.blob());
+      W = maskBmp.width; H = maskBmp.height;
+      const mc = document.createElement('canvas');
+      mc.width = W; mc.height = H;
+      const mctx = mc.getContext('2d', { willReadFrequently: true });
+      mctx.drawImage(maskBmp, 0, 0);
+      const md = mctx.getImageData(0, 0, W, H).data;
+      modelAlpha = new Uint8Array(W * H);
+      for (let i = 0; i < modelAlpha.length; i++) modelAlpha[i] = md[i * 4 + 3];
+      maskBmp.close && maskBmp.close();
+    }
     const c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(maskBmp, 0, 0);
-    const alpha = ctx.getImageData(0, 0, W, H).data;
-    // 2. Masque élargi et sans trous
-    let m = new Uint8Array(W * H);
-    for (let i = 0; i < m.length; i++) m[i] = alpha[i * 4 + 3] >= cfg.min ? 1 : 0;
-    m = growMask(fillHoles(m, W, H), W, H, Math.round(cfg.grow * Math.max(W, H)));
-    // 3. Photo d'origine + nouveau masque
-    ctx.clearRect(0, 0, W, H);
     ctx.drawImage(plainBmp, 0, 0, W, H);
+    plainBmp.close && plainBmp.close();
     const img = ctx.getImageData(0, 0, W, H);
-    let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let i = 0; i < m.length; i++) {
-      const v = m[i] ? 255 : alpha[i * 4 + 3];
-      img.data[i * 4 + 3] = v;
-      if (v >= ALPHA_MIN) { const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const d = img.data;
+    const N = W * H;
+    const alpha = new Uint8Array(N);
+
+    if (level === 'fort') {
+      alpha.set(modelAlpha);
+    } else {
+      const dist = distanceToBackground(d, W, H, backgroundColors(d, W, H));
+      if (level === 'moyen') {
+        // L'IA + les pixels nettement différents du fond, reliés à ce qu'elle a gardé
+        const fg = new Uint8Array(N);
+        const q = new Int32Array(N);
+        let tail = 0;
+        for (let i = 0; i < N; i++) if (modelAlpha[i] >= 128) { fg[i] = 1; q[tail++] = i; }
+        let head = 0;
+        while (head < tail) {
+          const i = q[head++], x = i % W;
+          const nb = [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i >= W ? i - W : -1, i < N - W ? i + W : -1];
+          for (const j of nb) if (j >= 0 && !fg[j] && dist[j] > 42) { fg[j] = 1; q[tail++] = j; }
+        }
+        const full = fillSmallHoles(keepBigParts(fg, W, H, 0.004), W, H, 0.003);
+        // Pixels ajoutés ou trous rebouchés : opaques ; ailleurs on garde le bord adouci de l'IA
+        for (let i = 0; i < N; i++) alpha[i] = full[i] && modelAlpha[i] < 128 ? 255 : modelAlpha[i];
+      } else {
+        // Sans IA : on part des bords et on retire tout ce qui a la couleur du fond
+        const bg = new Uint8Array(N);
+        const q = new Int32Array(N);
+        let head = 0, tail = 0;
+        const push = (i) => { if (!bg[i] && dist[i] < 36) { bg[i] = 1; q[tail++] = i; } };
+        for (let x = 0; x < W; x++) { push(x); push(N - W + x); }
+        for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+        while (head < tail) {
+          const i = q[head++], x = i % W;
+          if (x > 0) push(i - 1);
+          if (x < W - 1) push(i + 1);
+          if (i >= W) push(i - W);
+          if (i < N - W) push(i + W);
+        }
+        // Grandes zones fermées couleur du fond (entre un bras et le corps, anse d'un sac) : fond aussi
+        const inner = regions(W, H, (i) => !bg[i] && dist[i] < 36);
+        for (let i = 0; i < N; i++) if (inner.label[i] && inner.sizes[inner.label[i]] > N * 0.003) bg[i] = 1;
+        let fg = new Uint8Array(N);
+        for (let i = 0; i < N; i++) fg[i] = bg[i] ? 0 : 1;
+        fg = fillSmallHoles(keepBigParts(fg, W, H, 0.004), W, H, 0.003);
+        let n = 0;
+        for (let i = 0; i < N; i++) n += fg[i];
+        if (n < N * 0.02) throw new Error('Fond trop chargé pour ce mode : essaie Fort ou Moyen');
+        // Bord adouci (1 pixel)
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = y * W + x;
+          if (!fg[i]) continue;
+          const edge = (x > 0 && !fg[i - 1]) || (x < W - 1 && !fg[i + 1]) || (y > 0 && !fg[i - W]) || (y < H - 1 && !fg[i + W]);
+          alpha[i] = edge ? 140 : 255;
+        }
+      }
     }
-    ctx.putImageData(img, 0, 0);
-    maskBmp.close && maskBmp.close(); plainBmp.close && plainBmp.close();
+
+    // Application + recadrage autour du vêtement
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let i = 0; i < N; i++) {
+      d[i * 4 + 3] = alpha[i];
+      if (alpha[i] >= ALPHA_MIN) { const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
     if (x1 < 0) throw new Error('Rien à détourer sur cette photo');
-    // 4. Recadrage autour du vêtement + miniature
+    ctx.putImageData(img, 0, 0);
     const mg = Math.round(CUT_MARGIN * Math.max(W, H));
     const cx = Math.max(0, x0 - mg), cy = Math.max(0, y0 - mg);
     const cw = Math.min(W, x1 + 1 + mg) - cx, ch = Math.min(H, y1 + 1 + mg) - cy;
-    const web = document.createElement('canvas');
-    web.width = cw; web.height = ch;
-    web.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
+    const out = document.createElement('canvas');
+    out.width = cw; out.height = ch;
+    out.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
     const ts = Math.min(1, THUMB_MAX / Math.max(cw, ch));
     const th = document.createElement('canvas');
     th.width = Math.max(1, Math.round(cw * ts)); th.height = Math.max(1, Math.round(ch * ts));
     const tctx = th.getContext('2d');
     tctx.imageSmoothingQuality = 'high';
-    tctx.drawImage(web, 0, 0, th.width, th.height);
-    const [wb, tb] = [await encodeCanvas(web, 0.9), await encodeCanvas(th, 0.85)];
+    tctx.drawImage(out, 0, 0, th.width, th.height);
+    const preview = await new Promise((r) => th.toBlob(r, 'image/png'));
+    return { level, canvas: out, thumb: th, url: URL.createObjectURL(preview) };
+  }
+
+  // Enregistre l'aperçu validé
+  async function saveCut(id, pos, p) {
+    if (p.level === 'fort') {
+      const art = await makeCutout(id, pos);
+      return (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'ok' } })).article || art;
+    }
+    const a = articles.find((x) => x.id === id);
+    const [wb, tb] = [await encodeCanvas(p.canvas, 0.9), await encodeCanvas(p.thumb, 0.85)];
     const ext = wb.ext === 'webp' && tb.ext === 'webp' ? 'webp' : 'png';
-    const webBlob = ext === wb.ext ? wb.blob : await new Promise((r) => web.toBlob(r, 'image/png'));
-    const thBlob = ext === tb.ext ? tb.blob : await new Promise((r) => th.toBlob(r, 'image/png'));
-    // 5. Envoi : même dossier que la photo
+    const webBlob = ext === wb.ext ? wb.blob : await new Promise((r) => p.canvas.toBlob(r, 'image/png'));
+    const thBlob = ext === tb.ext ? tb.blob : await new Promise((r) => p.thumb.toBlob(r, 'image/png'));
     const path = decodeURIComponent(new URL(a['plain_' + pos], location.href).pathname).replace(/^\/img\//, '');
     const folder = path.slice(0, path.lastIndexOf('/'));
     await putBlob(`${folder}/cut-web.${ext}`, webBlob, 'image/' + ext);
     await putBlob(`${folder}/cut-thumb.${ext}`, thBlob, 'image/' + ext);
-    return (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'upload', ext, level } })).article;
+    return (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'upload', ext, level: p.level } })).article;
   }
 
+  const LEVEL_NAMES = { fort: 'Fort', moyen: 'Moyen', doux: 'Doux' };
   let cutFilter = 'auto';
   const cutChoose = new Set(); // cartes où le choix de la force est ouvert
+  const cutPreview = new Map(); // carte → aperçu en attente de validation
   const cutBusy = new Set();
   const cutPeek = new Set(); // photos affichées en version originale (aperçu)
   function cutItems() {
@@ -1579,16 +1727,21 @@
     $('cutGrid').innerHTML = list.length ? list.map(({ a, pos, key, state }) => {
       const peek = cutPeek.has(key);
       const hasCut = !!a['cut_thumb_' + pos];
-      const src = state === 'native' || !hasCut ? a['thumb_' + pos] : (peek ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
+      const pv = cutPreview.get(key);
+      const src = pv && !peek ? pv.url : state === 'native' || !hasCut ? a['thumb_' + pos] : (peek ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
       const level = a['cut_level_' + pos] || 'fort';
       const shownCut = state === 'auto' || state === 'ok';
-      const badge = state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : peek ? 'Originale' : `Détourée · ${level}`;
+      const badge = peek ? 'Originale' : pv ? `Aperçu · ${LEVEL_NAMES[pv.level]}` : state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : `Détourée · ${LEVEL_NAMES[level]}`;
       return `<div class="cut-card state-${state || 'none'}" data-id="${a.id}" data-pos="${pos}">
-        <div class="cut-img" data-act="peek"><img src="${esc(src)}" alt="" loading="lazy"><span class="badge">${badge}</span>${cutBusy.has(key) ? '<div class="busy">Détourage…</div>' : ''}</div>
+        <div class="cut-img" data-act="peek"><img src="${esc(src)}" alt="" loading="lazy"><span class="badge">${badge}</span>${cutBusy.has(key) ? '<div class="busy">Calcul…</div>' : ''}</div>
         <div class="cut-meta"><b>${esc(a.code || 'Sans code')}</b><span>photo ${pos}</span></div>
-        ${state === 'native' ? '<div class="cut-acts"></div>' : cutChoose.has(key) ? `<div class="cut-level">
-          <span>Force du détourage</span>
-          <div class="cut-acts">${['fort', 'moyen', 'doux'].map((l) => `<button type="button" data-act="level" data-level="${l}" class="${hasCut && level === l && shownCut ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+        ${state === 'native' ? '<div class="cut-acts"></div>' : pv ? `<div class="cut-level">
+          <span>Aperçu · ${LEVEL_NAMES[pv.level]} — rien n'est encore enregistré</span>
+          <div class="cut-acts two"><button type="button" class="on" data-act="validate">Valider</button><button type="button" data-act="choose">Autre force</button></div>
+          <button type="button" class="cut-cancel" data-act="discard">Annuler</button>
+        </div>` : cutChoose.has(key) ? `<div class="cut-level">
+          <span>Choisis une méthode (aperçu)</span>
+          <div class="cut-acts">${['fort', 'moyen', 'doux'].map((l) => `<button type="button" data-act="level" data-level="${l}" class="${hasCut && level === l && shownCut ? 'on' : ''}">${LEVEL_NAMES[l]}</button>`).join('')}</div>
           <button type="button" class="cut-cancel" data-act="cancel">Annuler</button>
         </div>` : `<div class="cut-acts">
           <button type="button" data-act="ok" class="${state === 'ok' ? 'on' : ''}" ${hasCut ? '' : 'disabled'}>Garder</button>
@@ -1620,17 +1773,27 @@
       cutPeek.has(key) ? cutPeek.delete(key) : cutPeek.add(key);
       return renderCutView();
     }
-    if (act === 'choose') { cutChoose.add(key); return renderCutView(); }
+    const dropPreview = () => { const p = cutPreview.get(key); if (p) URL.revokeObjectURL(p.url); cutPreview.delete(key); };
+    if (act === 'choose') { cutChoose.add(key); dropPreview(); return renderCutView(); }
     if (act === 'cancel') { cutChoose.delete(key); return renderCutView(); }
+    if (act === 'discard') { dropPreview(); return renderCutView(); }
     cutBusy.add(key);
     cutChoose.delete(key);
-    if (act === 'make' || act === 'level') renderCutView();
+    cutPeek.delete(key);
+    renderCutView();
     try {
-      const art = act === 'make' ? await makeCutout(id, pos)
-        : act === 'level' ? await softCutout(id, pos, btn.dataset.level)
-        : (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: act } })).article;
-      updateArticle(art);
-      cutPeek.delete(key);
+      if (act === 'level') {
+        // Aperçu seulement : rien n'est enregistré
+        dropPreview();
+        cutPreview.set(key, await previewCut(id, pos, btn.dataset.level));
+      } else if (act === 'validate') {
+        const p = cutPreview.get(key);
+        if (p) { updateArticle(await saveCut(id, pos, p)); dropPreview(); toast('Détourage enregistré'); }
+      } else {
+        const art = act === 'make' ? await makeCutout(id, pos)
+          : (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: act } })).article;
+        updateArticle(art);
+      }
     } catch (err) { toast(err.message, true); }
     finally { cutBusy.delete(key); renderCutView(); }
   });
