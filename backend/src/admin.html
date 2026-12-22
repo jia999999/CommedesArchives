@@ -101,6 +101,10 @@
   .cut-card .cut-acts button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; font-size: 12px; padding: 8px 0; cursor: pointer; }
   .cut-card .cut-acts button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
   .cut-card.state-off .cut-img { opacity: .9; }
+  .cut-card .cut-level { padding: 6px 6px 8px; text-align: center; }
+  .cut-card .cut-level span { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .cut-card .cut-level .cut-acts { padding: 4px 0; }
+  .cut-card .cut-cancel { border: 0; background: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; padding: 2px 6px; }
   .cut-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; }
   .slot .pos { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.7); color: var(--on-ink); font-size: 11px; border-radius: 3px; padding: 1px 6px; z-index: 1; }
   .slot .acts { display: flex; gap: 4px; padding: 6px; justify-content: center; flex-wrap: wrap; }
@@ -341,7 +345,7 @@
       <button class="btn small" id="cutAllBtn">Tout valider</button>
     </div>
     <div class="cut-tabs" id="cutTabs"></div>
-    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : nouveau détourage.</p>
+    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : choisir un détourage plus doux (garde plus de matière, rebouche les trous).</p>
     <div class="cut-grid" id="cutGrid"></div>
   </section>
 
@@ -1425,7 +1429,124 @@
     return art;
   }
 
+  // Détourage plus doux : on part du détourage fort (non recadré) et on garde plus de matière :
+  //  - les trous à l'intérieur du vêtement sont rebouchés (lettres, motifs, zones claires)
+  //  - le contour est élargi (moyen : un peu, doux : nettement)
+  const SOFT = { moyen: { min: 64, grow: 0.006 }, doux: { min: 16, grow: 0.018 } };
+
+  async function bitmapFrom(blobOrUrl) {
+    const blob = typeof blobOrUrl === 'string' ? await (await fetch(blobOrUrl)).blob() : blobOrUrl;
+    return createImageBitmap(blob);
+  }
+
+  function growMask(m, W, H, r) {
+    // Dilatation carrée de rayon r (deux passes séparées, distance au pixel plein le plus proche)
+    if (r < 1) return m;
+    const tmp = new Uint8Array(W * H), out = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) {
+      const o = y * W;
+      let last = -1e9;
+      for (let x = 0; x < W; x++) { if (m[o + x]) last = x; if (x - last <= r) tmp[o + x] = 1; }
+      last = 1e9;
+      for (let x = W - 1; x >= 0; x--) { if (m[o + x]) last = x; if (last - x <= r) tmp[o + x] = 1; }
+    }
+    for (let x = 0; x < W; x++) {
+      let last = -1e9;
+      for (let y = 0; y < H; y++) { if (tmp[y * W + x]) last = y; if (y - last <= r) out[y * W + x] = 1; }
+      last = 1e9;
+      for (let y = H - 1; y >= 0; y--) { if (tmp[y * W + x]) last = y; if (last - y <= r) out[y * W + x] = 1; }
+    }
+    return out;
+  }
+
+  function fillHoles(m, W, H) {
+    // Tout ce qui est transparent sans toucher le bord de l'image est un trou dans le vêtement
+    const outside = new Uint8Array(W * H);
+    const q = new Int32Array(W * H);
+    let head = 0, tail = 0;
+    const push = (i) => { if (!m[i] && !outside[i]) { outside[i] = 1; q[tail++] = i; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (head < tail) {
+      const i = q[head++], x = i % W;
+      if (x > 0) push(i - 1);
+      if (x < W - 1) push(i + 1);
+      if (i >= W) push(i - W);
+      if (i < W * (H - 1)) push(i + W);
+    }
+    const out = new Uint8Array(W * H);
+    for (let i = 0; i < out.length; i++) out[i] = outside[i] ? 0 : 1;
+    return out;
+  }
+
+  async function encodeCanvas(canvas, quality) {
+    let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
+    if (blob && blob.type === 'image/webp') return { blob, ext: 'webp' };
+    blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Encodage impossible');
+    return { blob, ext: 'png' };
+  }
+
+  async function softCutout(id, pos, level) {
+    if (level === 'fort') return makeCutout(id, pos);
+    const cfg = SOFT[level];
+    const a = articles.find((x) => x.id === id);
+    // 1. Détourage fort non recadré (même taille que la photo web)
+    const res = await fetch(`/api/admin/articles/${id}/photos/${pos}/cutout?dry=1`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + encodeURIComponent(password), 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'make' }),
+    });
+    if (!res.ok) { let m = 'Erreur ' + res.status; try { m = (await res.json()).error || m; } catch { /* vide */ } throw new Error(m); }
+    const [maskBmp, plainBmp] = await Promise.all([bitmapFrom(await res.blob()), bitmapFrom(a['plain_' + pos])]);
+    const W = maskBmp.width, H = maskBmp.height;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(maskBmp, 0, 0);
+    const alpha = ctx.getImageData(0, 0, W, H).data;
+    // 2. Masque élargi et sans trous
+    let m = new Uint8Array(W * H);
+    for (let i = 0; i < m.length; i++) m[i] = alpha[i * 4 + 3] >= cfg.min ? 1 : 0;
+    m = growMask(fillHoles(m, W, H), W, H, Math.round(cfg.grow * Math.max(W, H)));
+    // 3. Photo d'origine + nouveau masque
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(plainBmp, 0, 0, W, H);
+    const img = ctx.getImageData(0, 0, W, H);
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let i = 0; i < m.length; i++) {
+      const v = m[i] ? 255 : alpha[i * 4 + 3];
+      img.data[i * 4 + 3] = v;
+      if (v >= ALPHA_MIN) { const x = i % W, y = (i - x) / W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    ctx.putImageData(img, 0, 0);
+    maskBmp.close && maskBmp.close(); plainBmp.close && plainBmp.close();
+    if (x1 < 0) throw new Error('Rien à détourer sur cette photo');
+    // 4. Recadrage autour du vêtement + miniature
+    const mg = Math.round(CUT_MARGIN * Math.max(W, H));
+    const cx = Math.max(0, x0 - mg), cy = Math.max(0, y0 - mg);
+    const cw = Math.min(W, x1 + 1 + mg) - cx, ch = Math.min(H, y1 + 1 + mg) - cy;
+    const web = document.createElement('canvas');
+    web.width = cw; web.height = ch;
+    web.getContext('2d').drawImage(c, cx, cy, cw, ch, 0, 0, cw, ch);
+    const ts = Math.min(1, THUMB_MAX / Math.max(cw, ch));
+    const th = document.createElement('canvas');
+    th.width = Math.max(1, Math.round(cw * ts)); th.height = Math.max(1, Math.round(ch * ts));
+    const tctx = th.getContext('2d');
+    tctx.imageSmoothingQuality = 'high';
+    tctx.drawImage(web, 0, 0, th.width, th.height);
+    const [wb, tb] = [await encodeCanvas(web, 0.9), await encodeCanvas(th, 0.85)];
+    const ext = wb.ext === 'webp' && tb.ext === 'webp' ? 'webp' : 'png';
+    const webBlob = ext === wb.ext ? wb.blob : await new Promise((r) => web.toBlob(r, 'image/png'));
+    const thBlob = ext === tb.ext ? tb.blob : await new Promise((r) => th.toBlob(r, 'image/png'));
+    // 5. Envoi : même dossier que la photo
+    const path = decodeURIComponent(new URL(a['plain_' + pos], location.href).pathname).replace(/^\/img\//, '');
+    const folder = path.slice(0, path.lastIndexOf('/'));
+    await putBlob(`${folder}/cut-web.${ext}`, webBlob, 'image/' + ext);
+    await putBlob(`${folder}/cut-thumb.${ext}`, thBlob, 'image/' + ext);
+    return (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'upload', ext, level } })).article;
+  }
+
   let cutFilter = 'auto';
+  const cutChoose = new Set(); // cartes où le choix de la force est ouvert
   const cutBusy = new Set();
   const cutPeek = new Set(); // photos affichées en version originale (aperçu)
   function cutItems() {
@@ -1459,14 +1580,20 @@
       const peek = cutPeek.has(key);
       const hasCut = !!a['cut_thumb_' + pos];
       const src = state === 'native' || !hasCut ? a['thumb_' + pos] : (peek ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
-      const badge = state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : peek ? 'Originale' : 'Détourée';
+      const level = a['cut_level_' + pos] || 'fort';
+      const shownCut = state === 'auto' || state === 'ok';
+      const badge = state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : peek ? 'Originale' : `Détourée · ${level}`;
       return `<div class="cut-card state-${state || 'none'}" data-id="${a.id}" data-pos="${pos}">
         <div class="cut-img" data-act="peek"><img src="${esc(src)}" alt="" loading="lazy"><span class="badge">${badge}</span>${cutBusy.has(key) ? '<div class="busy">Détourage…</div>' : ''}</div>
         <div class="cut-meta"><b>${esc(a.code || 'Sans code')}</b><span>photo ${pos}</span></div>
-        ${state === 'native' ? '<div class="cut-acts"></div>' : `<div class="cut-acts">
+        ${state === 'native' ? '<div class="cut-acts"></div>' : cutChoose.has(key) ? `<div class="cut-level">
+          <span>Force du détourage</span>
+          <div class="cut-acts">${['fort', 'moyen', 'doux'].map((l) => `<button type="button" data-act="level" data-level="${l}" class="${hasCut && level === l && shownCut ? 'on' : ''}">${l[0].toUpperCase() + l.slice(1)}</button>`).join('')}</div>
+          <button type="button" class="cut-cancel" data-act="cancel">Annuler</button>
+        </div>` : `<div class="cut-acts">
           <button type="button" data-act="ok" class="${state === 'ok' ? 'on' : ''}" ${hasCut ? '' : 'disabled'}>Garder</button>
           <button type="button" data-act="off" class="${state === 'off' ? 'on' : ''}">Originale</button>
-          <button type="button" data-act="make">${hasCut ? 'Refaire' : 'Détourer'}</button>
+          <button type="button" data-act="${hasCut ? 'choose' : 'make'}">${hasCut ? 'Refaire' : 'Détourer'}</button>
         </div>`}
       </div>`;
     }).join('') : `<div class="cut-empty">${{ auto: 'Aucun détourage à vérifier.', off: 'Aucune photo laissée en version originale.', none: 'Toutes les photos sont détourées.', ok: 'Aucun détourage validé pour l\'instant.' }[cutFilter] || 'Aucune photo.'}</div>`;
@@ -1493,10 +1620,14 @@
       cutPeek.has(key) ? cutPeek.delete(key) : cutPeek.add(key);
       return renderCutView();
     }
+    if (act === 'choose') { cutChoose.add(key); return renderCutView(); }
+    if (act === 'cancel') { cutChoose.delete(key); return renderCutView(); }
     cutBusy.add(key);
-    if (act === 'make') renderCutView();
+    cutChoose.delete(key);
+    if (act === 'make' || act === 'level') renderCutView();
     try {
       const art = act === 'make' ? await makeCutout(id, pos)
+        : act === 'level' ? await softCutout(id, pos, btn.dataset.level)
         : (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: act } })).article;
       updateArticle(art);
       cutPeek.delete(key);

@@ -555,3 +555,31 @@ test('SHOW_CUTOUTS = "0" : le site affiche les photos d\'origine, le détourage 
   const pub = (await (await call(env, 'GET', `/api/articles/${a.id}`, { auth: false })).json()).article;
   assert.match(pub.pic_1, /\/web\.webp$/);
 });
+
+test('détourage plus doux envoyé par le formulaire : enregistré et validé', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const { folder } = await uploadPhoto(env, a.id, 1);
+  let art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' } })).json()).article;
+  assert.equal(art.cut_level_1, 'fort');
+  // Fichiers pas encore envoyés → refus
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'upload', ext: 'png', level: 'doux' } })).status, 400);
+  for (const n of ['cut-web', 'cut-thumb']) {
+    const r = await call(env, 'PUT', `/api/admin/blobs/${folder}/${n}.png`, { body: Buffer.from('PNG-' + n), headers: { 'Content-Type': 'image/png' } });
+    assert.equal(r.status, 201);
+  }
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'upload', ext: 'gif', level: 'doux' } })).status, 400);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'upload', ext: 'png', level: 'x' } })).status, 400);
+  const r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'upload', ext: 'png', level: 'doux' } });
+  assert.equal(r.status, 200, await r.clone().text());
+  art = (await r.json()).article;
+  assert.equal(art.cut_level_1, 'doux');
+  assert.equal(art.cut_state_1, 'ok');
+  assert.match(art.pic_1, /cut-web\.png\?v=/);
+  assert.equal(env.PHOTOS.map.has(`${folder}/cut-web.webp`), false); // l'ancien détourage est supprimé
+  // Retour au détourage fort
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' } })).json()).article;
+  assert.equal(art.cut_level_1, 'fort');
+  assert.match(art.pic_1, /cut-web\.webp/);
+  assert.equal(env.PHOTOS.map.has(`${folder}/cut-web.png`), false);
+});

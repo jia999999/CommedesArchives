@@ -16,7 +16,7 @@
 //   POST   /api/admin/articles/:id/photos/:pos     enregistrer une photo envoyée (JSON)
 //   DELETE /api/admin/articles/:id/photos/:pos     supprimer une photo
 //   POST   /api/admin/articles/:id/photos/swap     échanger deux positions {from, to}
-//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|trim|ok|off|native, box} (?dry=1 : aperçu)
+//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|trim|upload|ok|off|native, box, ext, level} (?dry=1 : aperçu)
 //
 // Les photos sont envoyées en flux direct vers R2 (aucun traitement côté serveur),
 // pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
@@ -54,7 +54,8 @@ const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thu
 // Détourage (fond transparent) : versions ajoutées à côté des photos d'origine, jamais à leur place
 //   cut_state : 'auto' (détourage automatique affiché), 'ok' (vérifié), 'off' (refusé : photo d'origine affichée),
 //               'native' (la photo d'origine est déjà sur fond transparent)
-const PHOTO_LATER_COLUMNS = ['key_cut_web', 'key_cut_thumb', 'cut_state', 'cut_at'];
+const PHOTO_LATER_COLUMNS = ['key_cut_web', 'key_cut_thumb', 'cut_state', 'cut_at', 'cut_level'];
+const CUT_LEVELS = ['fort', 'moyen', 'doux'];
 const CUT_SHOWN = new Set(['auto', 'ok']);
 const CUT_SIZE = 2000;
 const CUT_THUMB_SIZE = 700;
@@ -381,10 +382,10 @@ async function adminRoute(request, env, url, path, method) {
     const [pa, pb] = await Promise.all([get(a), get(b)]);
     const del = (p) => env.DB.prepare('DELETE FROM photos WHERE article_id = ? AND position = ?').bind(id, p);
     const ins = (row, p) => env.DB.prepare(
-      `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size, key_cut_web, key_cut_thumb, cut_state, cut_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size, key_cut_web, key_cut_thumb, cut_state, cut_at, cut_level)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(id, p, row.key_original, row.key_web, row.key_thumb, row.original_name ?? null, row.original_size ?? null,
-      row.key_cut_web ?? null, row.key_cut_thumb ?? null, row.cut_state ?? null, row.cut_at ?? null);
+      row.key_cut_web ?? null, row.key_cut_thumb ?? null, row.cut_state ?? null, row.cut_at ?? null, row.cut_level ?? null);
     const stmts = [del(a), del(b)];
     if (pa) stmts.push(ins(pa, b));
     if (pb) stmts.push(ins(pb, a));
@@ -416,7 +417,7 @@ async function adminRoute(request, env, url, path, method) {
          ON CONFLICT(article_id, position) DO UPDATE SET
            key_original = excluded.key_original, key_web = excluded.key_web, key_thumb = excluded.key_thumb,
            original_name = excluded.original_name, original_size = excluded.original_size,
-           key_cut_web = NULL, key_cut_thumb = NULL, cut_state = NULL, cut_at = NULL`
+           key_cut_web = NULL, key_cut_thumb = NULL, cut_state = NULL, cut_at = NULL, cut_level = NULL`
       ).bind(id, pos, keyOriginal, keyWeb, keyThumb, name, size).run();
       await env.DB.prepare("UPDATE articles SET updated_at = datetime('now') WHERE id = ?").bind(id).run();
 
@@ -464,8 +465,23 @@ async function adminRoute(request, env, url, path, method) {
       // Recadrage seul : on garde l'état choisi (vérifié, refusé…) ; nouveau détourage : affiché automatiquement
       const state = action === 'trim' && photo.cut_state ? photo.cut_state : 'auto';
       await env.DB.prepare(
-        'UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = ?, cut_at = ? WHERE article_id = ? AND position = ?'
+        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = ?, cut_at = ?, cut_level = 'fort' WHERE article_id = ? AND position = ?"
       ).bind(keyCutWeb, keyCutThumb, state, String(Date.now()), id, pos).run();
+      await deleteKeys(env, [photo.key_cut_web, photo.key_cut_thumb].filter((k) => k && k !== keyCutWeb && k !== keyCutThumb));
+    } else if (action === 'upload') {
+      // Détourage plus doux calculé par le formulaire (à partir du détourage fort), fichiers déjà envoyés
+      const ext = String(body.ext || '');
+      const level = String(body.level || '');
+      if (!['webp', 'png'].includes(ext)) throw new HttpError(400, 'Format invalide');
+      if (!CUT_LEVELS.includes(level)) throw new HttpError(400, 'Force invalide');
+      const folder = photo.key_web.slice(0, photo.key_web.lastIndexOf('/'));
+      const keyCutWeb = `${folder}/cut-web.${ext}`;
+      const keyCutThumb = `${folder}/cut-thumb.${ext}`;
+      for (const k of [keyCutWeb, keyCutThumb]) if (!(await env.PHOTOS.head(k))) throw new HttpError(400, `Fichier non reçu : ${k}`);
+      await env.DB.prepare(
+        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = 'ok', cut_at = ?, cut_level = ? WHERE article_id = ? AND position = ?"
+      ).bind(keyCutWeb, keyCutThumb, String(Date.now()), level, id, pos).run();
+      await deleteKeys(env, [photo.key_cut_web, photo.key_cut_thumb].filter((k) => k && k !== keyCutWeb && k !== keyCutThumb));
     } else if (action === 'ok' || action === 'on') {
       if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
       await setState('ok');
@@ -628,6 +644,7 @@ function formatArticle(env, url, a, photos, admin) {
     out[`thumb_${p.position}`] = imageUrl(env, url, cut ? (p.key_cut_thumb || p.key_cut_web) : p.key_thumb) + v;
     if (admin) {
       out[`cut_state_${p.position}`] = p.cut_state || '';
+      out[`cut_level_${p.position}`] = p.key_cut_web ? (p.cut_level || 'fort') : '';
       out[`plain_${p.position}`] = imageUrl(env, url, p.key_web);
       out[`plain_thumb_${p.position}`] = imageUrl(env, url, p.key_thumb);
       if (p.key_cut_web) {
