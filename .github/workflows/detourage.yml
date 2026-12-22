@@ -1,0 +1,48 @@
+# Détourage en lot des photos déjà en ligne (les originaux ne sont jamais modifiés).
+# Se lance en modifiant backend/detourage/lancer.txt (contenu : « tout » ou un nombre de photos pour un essai).
+name: Détourage en lot
+
+on:
+  push:
+    branches: [cloudflare-migration, main]
+    paths: ['backend/detourage/lancer.txt']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: detourage
+  cancel-in-progress: false
+
+jobs:
+  lot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer sharp
+        run: npm install --no-save --no-audit --no-fund sharp@0.34
+      - name: Détourer
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
+        run: |
+          MODE=$(tr -d '[:space:]' < detourage/lancer.txt)
+          if [ "$MODE" = "tout" ]; then node detourage/lot.mjs
+          elif [ "$MODE" -gt 0 ] 2>/dev/null; then LIMIT="$MODE" node detourage/lot.mjs
+          else echo "En pause (lancer.txt = $MODE)"; fi
+      - name: Publier la planche de contrôle (branche « apercus-detourage », hors du site)
+        if: always()
+        run: |
+          mkdir -p detourage/planches && cd detourage/planches
+          git init -q -b apercus-detourage
+          git -c user.name="github-actions" -c user.email="actions@github.com" add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Planche du détourage en lot" || exit 0
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apercus-detourage

@@ -75,7 +75,33 @@
   .slot { border: 1px dashed #c8c8c8; border-radius: 8px; background: var(--surface); overflow: hidden; display: flex; flex-direction: column; }
   .slot.filled { border-style: solid; border-color: var(--line); }
   .slot .pic { aspect-ratio: 4/5; background: var(--surface-2); display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; color: var(--faint); font-size: 13px; text-align: center; padding: 6px; }
-  .slot .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .slot .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .slot .cutbar { display: grid; grid-template-columns: 1fr 1fr; margin: 0 6px 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .slot .cutbar button { border: 0; background: var(--surface); font-size: 11px; padding: 7px 0; cursor: pointer; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .slot .cutbar button + button { border-left: 1px solid var(--line); }
+  .slot .cutbar button.on { background: var(--ink); color: var(--on-ink); }
+  .slot .cutnote { font-size: 11px; color: var(--muted); text-align: center; margin: 0 6px 6px; }
+  /* Écran de vérification du détourage */
+  #cutView .cut-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  #cutView .cut-head h2 { flex: 1; margin: 0; font-size: 20px; }
+  #cutView .cut-tabs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 10px; }
+  #cutView .cut-tabs button { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+  #cutView .cut-tabs button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  #cutView .cut-help { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+  .cut-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 700px) { .cut-grid { grid-template-columns: repeat(4, 1fr); } }
+  .cut-card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .cut-card .cut-img { position: relative; aspect-ratio: 3 / 4; background: var(--surface-2); cursor: pointer; }
+  .cut-card .cut-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .cut-card .cut-img .badge { position: absolute; left: 6px; top: 6px; font-size: 11px; background: rgba(0,0,0,.72); color: #fff; padding: 2px 7px; border-radius: 999px; }
+  .cut-card .cut-img .busy { position: absolute; inset: 0; background: rgba(255,255,255,.8); display: flex; align-items: center; justify-content: center; font-size: 13px; }
+  .cut-card .cut-meta { font-size: 12px; color: var(--muted); padding: 6px 8px 0; display: flex; justify-content: space-between; }
+  .cut-card .cut-meta b { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
+  .cut-card .cut-acts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; padding: 6px; }
+  .cut-card .cut-acts button { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; font-size: 12px; padding: 8px 0; cursor: pointer; }
+  .cut-card .cut-acts button.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+  .cut-card.state-off .cut-img { opacity: .9; }
+  .cut-empty { grid-column: 1 / -1; text-align: center; color: var(--muted); padding: 40px 10px; }
   .slot .pos { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.7); color: var(--on-ink); font-size: 11px; border-radius: 3px; padding: 1px 6px; z-index: 1; }
   .slot .acts { display: flex; gap: 4px; padding: 6px; justify-content: center; flex-wrap: wrap; }
   .slot .info { font-size: 11px; color: var(--muted); padding: 0 8px 6px; text-align: center; word-break: break-all; }
@@ -198,6 +224,7 @@
     <div class="toolbar">
       <input type="search" id="search" placeholder="Rechercher (code, nom, gamme, couleur…)">
       <button class="btn ghost" id="refsBtn" title="Gamme, saison, type">Tables de correspondance</button>
+      <button class="btn ghost" id="cutBtn" title="Vérifier les photos détourées">Détourage</button>
       <button class="btn" id="newBtn"><span class="ic" data-ic="plus"></span>Nouvelle pièce</button>
     </div>
     <p class="count" id="count"></p>
@@ -304,6 +331,18 @@
         <button class="bigbtn" type="button" id="nextBtn"><span class="ic" data-ic="plus"></span>Suivante</button>
       </div>
     </div>
+  </section>
+
+  <!-- Vérification du détourage -->
+  <section class="hidden" id="cutView">
+    <div class="cut-head">
+      <button class="iconbtn" id="cutBackBtn" title="Retour" aria-label="Retour"><span class="ic" data-ic="back"></span></button>
+      <h2>Détourage</h2>
+      <button class="btn small" id="cutAllBtn">Tout valider</button>
+    </div>
+    <div class="cut-tabs" id="cutTabs"></div>
+    <p class="cut-help">Touche une photo pour voir l'originale. <b>Garder</b> : le détourage est bon. <b>Originale</b> : on affiche la photo d'origine. <b>Refaire</b> : nouveau détourage.</p>
+    <div class="cut-grid" id="cutGrid"></div>
   </section>
 
   <!-- Tables de correspondance -->
@@ -622,7 +661,7 @@
   }
 
   function show(view) {
-    for (const id of ['login', 'listView', 'editView', 'refsView']) $(id).classList.toggle('hidden', id !== view);
+    for (const id of ['login', 'listView', 'editView', 'refsView', 'cutView']) $(id).classList.toggle('hidden', id !== view);
     $('embedWait').classList.add('hidden');
     $('logoutBtn').classList.toggle('hidden', view === 'login');
     window.scrollTo(0, 0);
@@ -1110,6 +1149,7 @@
               <button class="btn danger small" data-act="del" title="Supprimer" aria-label="Supprimer">${ic('close')}</button>
               <button class="btn ghost small" data-act="right" ${pos === 6 ? 'disabled' : ''} title="Déplacer après" aria-label="Déplacer après">${ic('right')}</button>
             </div>
+            ${cutControls(pos)}
             <div class="info">${esc(name || '')}${size ? ' · ' + (size / 1048576).toFixed(1) + ' Mo' : ''}</div>` : ''}
         </div>`);
     }
@@ -1118,6 +1158,13 @@
     $('camBtn').innerHTML = ic('camera') + (n === 6 ? 'Photo' : n ? `Photo <span style="opacity:.6;margin-left:6px">${6 - n}/6</span>` : 'Complet');
     $('camBtn').disabled = n === 0;
     $('multiBtn').disabled = n === 0;
+  }
+
+  function cutControls(pos) {
+    const st = current && current['cut_state_' + pos];
+    if (st === 'native') return '<div class="cutnote">Déjà sur fond transparent</div>';
+    const cut = st === 'auto' || st === 'ok';
+    return `<div class="cutbar"><button type="button" data-act="cut-on" class="${cut ? 'on' : ''}">Détourée</button><button type="button" data-act="cut-off" class="${cut ? '' : 'on'}">Originale</button></div>`;
   }
 
   function freeSlots() {
@@ -1144,6 +1191,20 @@
       if (act === 'del') {
         if (!confirm(`Supprimer la photo ${pos} ? Cette action est irréversible.`)) return;
         setCurrent((await api(`/api/admin/articles/${current.id}/photos/${pos}`, { method: 'DELETE' })).article);
+      } else if (act === 'cut-on' || act === 'cut-off') {
+        const st = current['cut_state_' + pos];
+        const id = current.id;
+        if (act === 'cut-off') {
+          if (st === 'off' || !st) return;
+          setCurrent((await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'off' } })).article);
+        } else if (current['cut_' + pos]) {
+          if (st === 'auto' || st === 'ok') return;
+          setCurrent((await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'ok' } })).article);
+        } else {
+          busySlots.add(pos); renderSlots(); setProgress(pos, 'Détourage…');
+          try { const art = await makeCutout(id, pos); if (current && current.id === id) setCurrent(art); }
+          finally { busySlots.delete(pos); }
+        }
       } else if (act === 'left' || act === 'right') {
         const to = act === 'left' ? pos - 1 : pos + 1;
         if (busySlots.has(to)) return;
@@ -1183,10 +1244,24 @@
     renderSlots();
     const id = current.id;
     try {
-      const body = await uploadImageSet(file, `a/${id}/${pos}-${randomId()}`, (t) => setProgress(pos, t));
+      const transparent = await hasTransparency(file).catch(() => false);
+      const body = await uploadImageSet(file, `a/${id}/${pos}-${randomId()}`, (t) => setProgress(pos, t), { alpha: transparent });
       setProgress(pos, 'Enregistrement…');
-      const res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
+      let res = await api(`/api/admin/articles/${id}/photos/${pos}`, { method: 'POST', json: body });
       if (current && current.id === id) setCurrent(res.article);
+      // Détourage : automatique, sauf si la photo est déjà sur fond transparent
+      if (transparent) {
+        res = await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'native' } });
+        if (current && current.id === id) setCurrent(res.article);
+      } else {
+        setProgress(pos, 'Détourage…');
+        try {
+          const art = await makeCutout(id, pos);
+          if (current && current.id === id) setCurrent(art);
+        } catch (err) {
+          toast(`Photo ${pos} enregistrée, mais détourage impossible : ${err.message}`, true);
+        }
+      }
       setSaveState(`Photo ${pos} enregistrée`, 'ok');
     } catch (err) {
       toast(`Photo ${pos} : ${err.message}`, true);
@@ -1201,13 +1276,13 @@
   }
 
   // Envoie l'original + version web + miniature, renvoie les infos à enregistrer
-  async function uploadImageSet(file, folder, progress = () => {}) {
+  async function uploadImageSet(file, folder, progress = () => {}, { alpha = false } = {}) {
     const origExt = extensionFor(file);
     progress('Création des versions web…');
     let web = null, thumb = null;
     try {
-      web = await resize(file, WEB_MAX, WEB_QUALITY);
-      thumb = await resize(file, THUMB_MAX, THUMB_QUALITY);
+      web = await resize(file, WEB_MAX, WEB_QUALITY, { alpha });
+      thumb = await resize(file, THUMB_MAX, THUMB_QUALITY, { alpha });
     } catch (err) {
       console.warn('Redimensionnement impossible, seul l\'original sera utilisé', err);
       toast('Ce navigateur ne sait pas lire ce format : l\'original sera affiché tel quel', true);
@@ -1252,7 +1327,7 @@
   }
 
   // Crée une version réduite (WebP si le navigateur sait l'encoder, sinon JPEG)
-  async function resize(file, maxSide, quality) {
+  async function resize(file, maxSide, quality, { alpha = false } = {}) {
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
     try {
       let w = bitmap.width, h = bitmap.height;
@@ -1276,6 +1351,11 @@
       ctx.drawImage(source, 0, 0, tw, th);
       let blob = await new Promise((r) => canvas.toBlob(r, 'image/webp', quality));
       if (blob && blob.type === 'image/webp') return { blob, ext: 'webp' };
+      // Photo déjà détourée : le PNG garde la transparence (le JPEG la remplacerait par du noir)
+      if (alpha) {
+        blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+        if (blob) return { blob, ext: 'png' };
+      }
       blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
       if (!blob) throw new Error('Encodage impossible');
       return { blob, ext: 'jpg' };
@@ -1285,7 +1365,159 @@
   }
 
   window.addEventListener('beforeunload', (e) => {
-    if (busySlots.size || dirty) { e.preventDefault(); e.returnValue = ''; }
+    if (busySlots.size || dirty || cutBusy.size) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  // ---------- Détourage (fond transparent) ----------
+  // Le serveur détoure (Cloudflare Images), puis on resserre le cadrage autour du vêtement.
+  const ALPHA_MIN = 24, CUT_MARGIN = 0.03; // mêmes réglages que backend/detourage/cadre.mjs
+
+  async function hasTransparency(file) {
+    if (!/png|webp|heic|heif|tiff?|gif|avif/i.test(file.type + ' ' + file.name)) return false; // un JPEG n'a jamais de transparence
+    const bitmap = await createImageBitmap(file);
+    try {
+      const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bitmap.width * scale)); c.height = Math.max(1, Math.round(bitmap.height * scale));
+      const ctx = c.getContext('2d');
+      ctx.drawImage(bitmap, 0, 0, c.width, c.height);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      let clear = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] < 200) clear++;
+      return clear > (d.length / 4) * 0.02; // au moins 2 % de l'image transparente
+    } finally { bitmap.close && bitmap.close(); }
+  }
+
+  async function garmentBoxFromUrl(src) {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const W = img.naturalWidth, H = img.naturalHeight;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (d[(y * W + x) * 4 + 3] >= ALPHA_MIN) {
+          if (x < x0) x0 = x; if (x > x1) x1 = x;
+          if (y < y0) y0 = y; if (y > y1) y1 = y;
+        }
+      }
+    }
+    if (x1 < 0) return null;
+    const m = CUT_MARGIN * Math.max(W, H);
+    return { x0: Math.max(0, (x0 - m) / W), y0: Math.max(0, (y0 - m) / H), x1: Math.min(1, (x1 + 1 + m) / W), y1: Math.min(1, (y1 + 1 + m) / H) };
+  }
+
+  // Détoure une photo et recadre autour du vêtement ; renvoie l'article à jour
+  async function makeCutout(id, pos) {
+    let art = (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'make' } })).article;
+    try {
+      const box = await garmentBoxFromUrl(art['cut_thumb_' + pos] || art['cut_' + pos]);
+      // Rien à resserrer si le vêtement occupe déjà presque toute l'image
+      if (box && (box.x0 > 0.02 || box.y0 > 0.02 || box.x1 < 0.98 || box.y1 < 0.98)) {
+        art = (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'trim', box } })).article;
+      }
+    } catch (err) { console.warn('Recadrage impossible', err); }
+    return art;
+  }
+
+  let cutFilter = 'auto';
+  const cutBusy = new Set();
+  const cutPeek = new Set(); // photos affichées en version originale (aperçu)
+  function cutItems() {
+    const out = [];
+    for (const a of articles) {
+      for (let pos = 1; pos <= 6; pos++) {
+        if (!a['pic_' + pos]) continue;
+        out.push({ a, pos, key: `${a.id}-${pos}`, state: a['cut_state_' + pos] || '' });
+      }
+    }
+    return out;
+  }
+  const CUT_TABS = [
+    ['auto', 'À vérifier', (x) => x.state === 'auto'],
+    ['off', 'Photo originale', (x) => x.state === 'off'],
+    ['none', 'Pas détourées', (x) => !x.state],
+    ['ok', 'Validées', (x) => x.state === 'ok' || x.state === 'native'],
+    ['all', 'Toutes', () => true],
+  ];
+  function openCutView(filter) {
+    if (filter) cutFilter = filter;
+    renderCutView();
+    show('cutView');
+  }
+  function renderCutView() {
+    const items = cutItems();
+    $('cutTabs').innerHTML = CUT_TABS.map(([k, label, f]) => `<button type="button" data-f="${k}" class="${k === cutFilter ? 'on' : ''}">${label} (${items.filter(f).length})</button>`).join('');
+    const list = items.filter(CUT_TABS.find((t) => t[0] === cutFilter)[2]);
+    $('cutAllBtn').classList.toggle('hidden', cutFilter !== 'auto' || !list.length);
+    $('cutGrid').innerHTML = list.length ? list.map(({ a, pos, key, state }) => {
+      const peek = cutPeek.has(key);
+      const hasCut = !!a['cut_thumb_' + pos];
+      const src = state === 'native' || !hasCut ? a['thumb_' + pos] : (peek ? a['plain_thumb_' + pos] : a['cut_thumb_' + pos]);
+      const badge = state === 'native' ? 'Déjà transparente' : !hasCut ? 'Pas détourée' : peek ? 'Originale' : 'Détourée';
+      return `<div class="cut-card state-${state || 'none'}" data-id="${a.id}" data-pos="${pos}">
+        <div class="cut-img" data-act="peek"><img src="${esc(src)}" alt="" loading="lazy"><span class="badge">${badge}</span>${cutBusy.has(key) ? '<div class="busy">Détourage…</div>' : ''}</div>
+        <div class="cut-meta"><b>${esc(a.code || 'Sans code')}</b><span>photo ${pos}</span></div>
+        ${state === 'native' ? '<div class="cut-acts"></div>' : `<div class="cut-acts">
+          <button type="button" data-act="ok" class="${state === 'ok' ? 'on' : ''}" ${hasCut ? '' : 'disabled'}>Garder</button>
+          <button type="button" data-act="off" class="${state === 'off' ? 'on' : ''}">Originale</button>
+          <button type="button" data-act="make">${hasCut ? 'Refaire' : 'Détourer'}</button>
+        </div>`}
+      </div>`;
+    }).join('') : `<div class="cut-empty">${{ auto: 'Aucun détourage à vérifier.', off: 'Aucune photo laissée en version originale.', none: 'Toutes les photos sont détourées.', ok: 'Aucun détourage validé pour l\'instant.' }[cutFilter] || 'Aucune photo.'}</div>`;
+  }
+  function updateArticle(art) {
+    const i = articles.findIndex((x) => x.id === art.id);
+    if (i >= 0) articles[i] = art;
+    if (current && current.id === art.id) current = art;
+  }
+  $('cutBtn').addEventListener('click', () => openCutView());
+  $('cutBackBtn').addEventListener('click', () => goList());
+  $('cutTabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-f]');
+    if (b) { cutFilter = b.dataset.f; renderCutView(); }
+  });
+  $('cutGrid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    const card = e.target.closest('.cut-card');
+    if (!btn || !card) return;
+    const id = Number(card.dataset.id), pos = Number(card.dataset.pos), key = `${id}-${pos}`;
+    const act = btn.dataset.act;
+    if (cutBusy.has(key)) return;
+    if (act === 'peek') {
+      cutPeek.has(key) ? cutPeek.delete(key) : cutPeek.add(key);
+      return renderCutView();
+    }
+    cutBusy.add(key);
+    if (act === 'make') renderCutView();
+    try {
+      const art = act === 'make' ? await makeCutout(id, pos)
+        : (await api(`/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', json: { action: act } })).article;
+      updateArticle(art);
+      cutPeek.delete(key);
+    } catch (err) { toast(err.message, true); }
+    finally { cutBusy.delete(key); renderCutView(); }
+  });
+  $('cutAllBtn').addEventListener('click', async () => {
+    const list = cutItems().filter((x) => x.state === 'auto');
+    if (!list.length || !confirm(`Valider les ${list.length} détourages à vérifier ?`)) return;
+    $('cutAllBtn').disabled = true;
+    let n = 0;
+    for (const { a, pos } of list) {
+      try {
+        updateArticle((await api(`/api/admin/articles/${a.id}/photos/${pos}/cutout`, { method: 'POST', json: { action: 'ok' } })).article);
+        n++;
+      } catch (err) { toast(err.message, true); break; }
+      $('cutAllBtn').textContent = `${n}/${list.length}…`;
+    }
+    $('cutAllBtn').disabled = false; $('cutAllBtn').textContent = 'Tout valider';
+    renderCutView();
+    toast(`${n} détourage(s) validé(s)`);
   });
 
   // ---------- Installation sur l'écran d'accueil (iPhone / iPad, dans Safari) ----------
@@ -1318,6 +1550,7 @@
         ocrUsageText = u && u.google_enabled ? `Lectures Google ce mois : ${u.google}/${u.google_limit} gratuites` : '';
         const open = e.data.open;
         if (open === 'refs') { openRefs('gamme'); show('refsView'); }
+        else if (open === 'cutouts') openCutView('auto');
         else if (open === 'new' || !open) openEditor(null);
         else {
           const a = articles.find((x) => String(x.id) === String(open));
