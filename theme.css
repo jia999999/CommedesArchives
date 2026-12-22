@@ -31,3 +31,10 @@
   --radius-field: 12px;  /* champs, petites zones */
   --radius-pill: 999px;  /* boutons et filtres en pilule */
 }
+
+/* Comportement « application » : pas de zoom au double-tap, pas de grossissement automatique du texte */
+html {
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}

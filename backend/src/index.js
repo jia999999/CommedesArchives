@@ -24,6 +24,7 @@ import ADMIN_HTML from './admin.html';
 import SCHEMA_SQL from '../schema.sql';
 // Thème commun au site et au formulaire (fichier theme.css à la racine du dépôt)
 import THEME_CSS from '../../theme.css';
+import APP_JS from '../../app.js';
 import REFS_SEED from './refs-seed.json';
 import { Buffer } from 'node:buffer';
 import ICON_180 from './icons/admin-180.png';
@@ -252,7 +253,7 @@ async function route(request, env) {
   if (method === 'GET' && path === '/admin') {
     // Intégrable uniquement dans le catalogue (sites listés dans ADMIN_ORIGINS)
     const origins = adminOrigins(env);
-    return new Response(ADMIN_HTML.replace('/*__THEME__*/', THEME_CSS).replace('/*__ADMIN_ORIGINS__*/[]', JSON.stringify(origins)), {
+    return new Response(ADMIN_HTML.replace('/*__THEME__*/', THEME_CSS).replace('/*__APP_JS__*/', APP_JS).replace('/*__ADMIN_ORIGINS__*/[]', JSON.stringify(origins)), {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',

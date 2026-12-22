@@ -17,6 +17,12 @@ type = "Text"
 globs = ["**/*.html", "**/*.sql", "**/*.css"]
 fallthrough = true
 
+# Comportement « application » commun au site (fichier app.js à la racine du dépôt), intégré au formulaire
+[[rules]]
+type = "Text"
+globs = ["**/app.js"]
+fallthrough = true
+
 # Icônes de l'application (écran d'accueil)
 [[rules]]
 type = "Data"

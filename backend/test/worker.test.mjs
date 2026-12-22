@@ -456,4 +456,7 @@ test('le formulaire reçoit le thème commun du site', async () => {
   assert.match(html, /--ink: #111111;/);
   assert.match(html, /--radius-card: 16px;/);
   assert.match(html, /var\(--ink\)/);
+  assert.ok(!html.includes('/*__APP_JS__*/'));
+  assert.match(html, /gesturestart/);
+  assert.match(html, /user-scalable=no/);
 });
