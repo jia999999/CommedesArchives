@@ -1,0 +1,33 @@
+# Essai du détourage sur les vraies photos (lecture seule : rien n'est modifié).
+name: Essai détourage
+
+on:
+  push:
+    branches: [cloudflare-migration]
+    paths: ['backend/detourage/essai.mjs']
+  workflow_dispatch:
+
+jobs:
+  essai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer sharp
+        run: npm install --no-save --no-audit --no-fund sharp@0.34
+      - name: Essai
+        env:
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
+        run: node detourage/essai.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: detourage
+          path: backend/detourage/resultats

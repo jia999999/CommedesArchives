@@ -232,7 +232,7 @@ test('une base créée avant l\'ajout de pic_tag / verif est mise à jour automa
   const { articles } = await (await call(env, 'GET', '/api/articles', { auth: false })).json();
   assert.equal(articles.find((x) => x.code === 'ANCIEN').verif, '');
   const h = await (await call(env, 'GET', '/api/health', { auth: false })).json();
-  assert.equal(h.version, 8);
+  assert.equal(h.version, 9);
 });
 
 test('les tables de correspondance sont pré-remplies et modifiables', async () => {
@@ -459,4 +459,75 @@ test('le formulaire reçoit le thème commun du site', async () => {
   assert.ok(!html.includes('/*__APP_JS__*/'));
   assert.match(html, /gesturestart/);
   assert.match(html, /user-scalable=no/);
+});
+
+test('détourage : version transparente à côté de l\'originale, refus, vérification, échange et suppression', async () => {
+  const env = makeEnv();
+  const a = await createArticle(env);
+  const { folder } = await uploadPhoto(env, a.id, 1);
+  await uploadPhoto(env, a.id, 2, { tag: 'cccc' });
+
+  // Aperçu sans enregistrer
+  let r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout?dry=1`, { json: { action: 'make' } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('Content-Type'), 'image/webp');
+  assert.match(Buffer.from(await r.arrayBuffer()).toString(), /^CUT\(ORIGINAL-/); // source = photo d'origine
+  assert.equal(env.IMAGES.calls[0].segment, 'foreground');
+  assert.equal(env.PHOTOS.map.has(`${folder}/cut-web.webp`), false);
+
+  // Détourage enregistré : le site public affiche la version détourée
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' } });
+  assert.equal(r.status, 200, await r.clone().text());
+  let art = (await r.json()).article;
+  assert.equal(art.cut_state_1, 'auto');
+  assert.match(art.pic_1, /cut-web\.webp\?v=\d+$/);
+  assert.match(art.thumb_1, /cut-thumb\.webp\?v=\d+$/);
+  assert.match(art.plain_1, /\/web\.webp$/);
+  assert.match(art.original_1, /original\.jpg$/); // l'originale est intacte
+  assert.match(Buffer.from(env.PHOTOS.map.get(`${folder}/cut-thumb.webp`).buf).toString(), /^SMALL\(CUT\(/);
+  let pub = (await (await call(env, 'GET', `/api/articles/${a.id}`, { auth: false })).json()).article;
+  assert.match(pub.pic_1, /cut-web/);
+  assert.equal(pub.cut_state_1, undefined); // détails réservés à l'admin
+  assert.match(pub.pic_2, /\/web\.webp$/);
+
+  // L'image détourée est servie
+  r = await call(env, 'GET', '/img/' + `${folder}/cut-web.webp`, { auth: false });
+  assert.equal(r.status, 200);
+
+  // Refus → photo d'origine ; puis vérifié → détourée
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'off' } })).json()).article;
+  assert.match(art.pic_1, /\/web\.webp$/);
+  assert.equal(art.cut_state_1, 'off');
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'ok' } })).json()).article;
+  assert.match(art.pic_1, /cut-web/);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/2/cutout`, { json: { action: 'ok' } })).status, 400);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'x' } })).status, 400);
+  assert.equal((await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' }, auth: false })).status, 401);
+
+  // Échange de positions : le détourage suit la photo
+  art = (await (await call(env, 'POST', `/api/admin/articles/${a.id}/photos/swap`, { json: { from: 1, to: 2 } })).json()).article;
+  assert.match(art.pic_2, /cut-web/);
+  assert.equal(art.cut_state_2, 'ok');
+  assert.equal(art.cut_state_1, '');
+
+  // Nouvelle photo à la même place : l'ancien détourage n'est plus affiché, et ses fichiers sont supprimés
+  await uploadPhoto(env, a.id, 2, { tag: 'dddd' });
+  art = (await (await call(env, 'GET', `/api/admin/articles/${a.id}`)).json()).article;
+  assert.equal(art.cut_state_2, '');
+  assert.match(art.pic_2, /\/web\.webp$/);
+  assert.equal(env.PHOTOS.map.has(`${folder}/cut-web.webp`), false);
+
+  // Suppression de l'article : plus aucun fichier
+  r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/2/cutout`, { json: { action: 'make' } });
+  await call(env, 'DELETE', `/api/admin/articles/${a.id}`);
+  assert.equal([...env.PHOTOS.map.keys()].filter((k) => k.startsWith(`a/${a.id}/`)).length, 0);
+});
+
+test('détourage : erreur claire si Cloudflare Images n\'est pas branché', async () => {
+  const env = makeEnv({ IMAGES: undefined });
+  const a = await createArticle(env);
+  await uploadPhoto(env, a.id, 1);
+  const r = await call(env, 'POST', `/api/admin/articles/${a.id}/photos/1/cutout`, { json: { action: 'make' } });
+  assert.equal(r.status, 500);
+  assert.match((await r.json()).error, /IMAGES/);
 });

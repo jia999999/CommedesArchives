@@ -52,3 +52,7 @@ PUBLIC_PHOTOS_URL = ""
 
 # Le mot de passe administrateur n'est PAS ici : il est stocké en secret avec
 #   npx wrangler secret put ADMIN_PASSWORD
+
+# Cloudflare Images : détourage des photos (fond transparent) — 5 000 transformations gratuites par mois
+[images]
+binding = "IMAGES"

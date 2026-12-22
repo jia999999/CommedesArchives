@@ -62,6 +62,26 @@ export function mockR2() {
   };
 }
 
+// Cloudflare Images (binding) : renvoie « CUT(...) » autour des octets reçus et note les options
+export function mockImages() {
+  const calls = [];
+  return {
+    calls,
+    input(stream) {
+      const chain = { opts: {} };
+      return {
+        transform(o) { Object.assign(chain.opts, o); return this; },
+        async output(o) {
+          const bytes = Buffer.from(await new Response(stream).arrayBuffer());
+          calls.push({ ...chain.opts, output: o });
+          const tag = chain.opts.segment ? 'CUT' : 'SMALL';
+          return { response: () => new Response(Buffer.concat([Buffer.from(tag + '('), bytes.subarray(0, 20), Buffer.from(')')]), { headers: { 'Content-Type': o.format } }) };
+        },
+      };
+    },
+  };
+}
+
 export function makeEnv(extra = {}) {
-  return { DB: mockD1(), PHOTOS: mockR2(), ADMIN_PASSWORD: 'motdepasse-test', ALLOWED_ORIGIN: '*', PUBLIC_PHOTOS_URL: '', ...extra };
+  return { DB: mockD1(), PHOTOS: mockR2(), IMAGES: mockImages(), ADMIN_PASSWORD: 'motdepasse-test', ALLOWED_ORIGIN: '*', PUBLIC_PHOTOS_URL: '', ...extra };
 }

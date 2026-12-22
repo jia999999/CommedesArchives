@@ -16,6 +16,7 @@
 //   POST   /api/admin/articles/:id/photos/:pos     enregistrer une photo envoyée (JSON)
 //   DELETE /api/admin/articles/:id/photos/:pos     supprimer une photo
 //   POST   /api/admin/articles/:id/photos/swap     échanger deux positions {from, to}
+//   POST   /api/admin/articles/:id/photos/:pos/cutout  détourage {action: make|ok|off|on} (?dry=1 : aperçu sans enregistrer)
 //
 // Les photos sont envoyées en flux direct vers R2 (aucun traitement côté serveur),
 // pour rester dans la limite de 10 ms de calcul par requête du plan gratuit.
@@ -50,8 +51,15 @@ const ADMIN_ICONS = { '/admin/icon-180.png': ICON_180, '/admin/icon-192.png': IC
 export const FIELDS = ['code', 'name', 'gamme', 'saison', 'type', 'num', 'collab', 'material', 'color', 'ad', 'ocr', 'verif'];
 // Colonnes ajoutées après la création de la base (ajoutées automatiquement si absentes)
 const LATER_COLUMNS = [...FIELDS, 'pic_tag', 'tag_original', 'tag_web', 'tag_thumb', 'tag_name'];
+// Détourage (fond transparent) : versions ajoutées à côté des photos d'origine, jamais à leur place
+//   cut_state : 'auto' (détourage automatique affiché), 'ok' (vérifié), 'off' (refusé : photo d'origine affichée),
+//               'native' (la photo d'origine est déjà sur fond transparent)
+const PHOTO_LATER_COLUMNS = ['key_cut_web', 'key_cut_thumb', 'cut_state', 'cut_at'];
+const CUT_SHOWN = new Set(['auto', 'ok']);
+const CUT_SIZE = 2000;
+const CUT_THUMB_SIZE = 700;
 const REF_KINDS = ['gamme', 'saison', 'type'];
-const API_VERSION = 8;
+const API_VERSION = 9;
 const MAX_PHOTOS = 6;
 const MAX_FIELD_LENGTH = 2000;
 
@@ -149,7 +157,7 @@ export function parseAiJson(raw) {
 const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // le plan gratuit refuse les requêtes > 100 Mo
 
 // a/<article>/<position>-<aléatoire>/<version>.<extension>
-const BLOB_KEY_RE = /^a\/(\d+)\/([1-6t])-([a-z0-9]{8,32})\/(original|web|thumb)\.(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
+const BLOB_KEY_RE = /^a\/(\d+)\/([1-6t])-([a-z0-9]{8,32})\/(original|web|thumb|cut-web|cut-thumb)\.(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
 const FOLDER_RE = /^a\/(\d+)\/([1-6t])-([a-z0-9]{8,32})$/;
 const EXT_RE = /^(jpg|jpeg|png|webp|gif|avif|heic|heif|tif|tiff)$/;
 
@@ -218,6 +226,9 @@ function ensureSchema(env) {
         const have = new Set(results.map((c) => c.name));
         const missing = LATER_COLUMNS.filter((f) => !have.has(f));
         if (missing.length) await env.DB.batch(missing.map((f) => env.DB.prepare(`ALTER TABLE articles ADD COLUMN ${f} TEXT`)));
+        const photoCols = new Set((await env.DB.prepare('PRAGMA table_info(photos)').all()).results.map((c) => c.name));
+        const missingPhoto = PHOTO_LATER_COLUMNS.filter((f) => !photoCols.has(f));
+        if (missingPhoto.length) await env.DB.batch(missingPhoto.map((f) => env.DB.prepare(`ALTER TABLE photos ADD COLUMN ${f} TEXT`)));
         // Tables de correspondance : remplies au premier lancement avec celles d'AppSheet
         const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM refs').first();
         if (!count || !count.n) {
@@ -370,9 +381,10 @@ async function adminRoute(request, env, url, path, method) {
     const [pa, pb] = await Promise.all([get(a), get(b)]);
     const del = (p) => env.DB.prepare('DELETE FROM photos WHERE article_id = ? AND position = ?').bind(id, p);
     const ins = (row, p) => env.DB.prepare(
-      `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(id, p, row.key_original, row.key_web, row.key_thumb, row.original_name ?? null, row.original_size ?? null);
+      `INSERT INTO photos (article_id, position, key_original, key_web, key_thumb, original_name, original_size, key_cut_web, key_cut_thumb, cut_state, cut_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(id, p, row.key_original, row.key_web, row.key_thumb, row.original_name ?? null, row.original_size ?? null,
+      row.key_cut_web ?? null, row.key_cut_thumb ?? null, row.cut_state ?? null, row.cut_at ?? null);
     const stmts = [del(a), del(b)];
     if (pa) stmts.push(ins(pa, b));
     if (pb) stmts.push(ins(pb, a));
@@ -403,7 +415,8 @@ async function adminRoute(request, env, url, path, method) {
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(article_id, position) DO UPDATE SET
            key_original = excluded.key_original, key_web = excluded.key_web, key_thumb = excluded.key_thumb,
-           original_name = excluded.original_name, original_size = excluded.original_size`
+           original_name = excluded.original_name, original_size = excluded.original_size,
+           key_cut_web = NULL, key_cut_thumb = NULL, cut_state = NULL, cut_at = NULL`
       ).bind(id, pos, keyOriginal, keyWeb, keyThumb, name, size).run();
       await env.DB.prepare("UPDATE articles SET updated_at = datetime('now') WHERE id = ?").bind(id).run();
 
@@ -413,6 +426,45 @@ async function adminRoute(request, env, url, path, method) {
       }
       return json({ article: await getArticle(env, url, id, { admin: true }) });
     }
+  }
+
+  // Détourage d'une photo : POST /api/admin/articles/:id/photos/:pos/cutout {action}
+  if (method === 'POST' && (m = path.match(/^\/api\/admin\/articles\/(\d+)\/photos\/([1-6])\/cutout$/))) {
+    const id = Number(m[1]);
+    const pos = Number(m[2]);
+    const photo = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ? AND position = ?').bind(id, pos).first();
+    if (!photo) throw new HttpError(404, 'Photo introuvable');
+    const body = await readJson(request).catch(() => ({}));
+    const action = String(body.action || 'make');
+    const setState = (state) => env.DB.prepare('UPDATE photos SET cut_state = ? WHERE article_id = ? AND position = ?').bind(state, id, pos).run();
+
+    if (action === 'make') {
+      const dry = url.searchParams.get('dry') === '1';
+      const cut = await cutoutPhoto(env, photo, { thumb: !dry });
+      if (dry) return new Response(cut.web, { headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' } });
+      const folder = photo.key_web.slice(0, photo.key_web.lastIndexOf('/'));
+      const keyCutWeb = `${folder}/cut-web.webp`;
+      const keyCutThumb = `${folder}/cut-thumb.webp`;
+      await Promise.all([
+        env.PHOTOS.put(keyCutWeb, cut.web, { httpMetadata: { contentType: 'image/webp' } }),
+        env.PHOTOS.put(keyCutThumb, cut.thumb, { httpMetadata: { contentType: 'image/webp' } }),
+      ]);
+      // Le nom du fichier ne change pas : un paramètre de version évite l'ancienne image en cache
+      await env.DB.prepare(
+        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = 'auto', cut_at = ? WHERE article_id = ? AND position = ?"
+      ).bind(keyCutWeb, keyCutThumb, String(Date.now()), id, pos).run();
+    } else if (action === 'ok' || action === 'on') {
+      if (!photo.key_cut_web) throw new HttpError(400, 'Pas encore de détourage pour cette photo');
+      await setState('ok');
+    } else if (action === 'off') {
+      await setState('off');
+    } else if (action === 'native') {
+      await setState('native');
+    } else {
+      throw new HttpError(400, 'Action inconnue');
+    }
+    await env.DB.prepare("UPDATE articles SET updated_at = datetime('now') WHERE id = ?").bind(id).run();
+    return json({ article: await getArticle(env, url, id, { admin: true }) });
   }
 
   // Lecture de l'étiquette enregistrée par l'IA : POST /api/admin/articles/:id/tag/read[?model=…]
@@ -556,9 +608,19 @@ function formatArticle(env, url, a, photos, admin) {
   }
   const sorted = [...photos].sort((x, y) => x.position - y.position);
   for (const p of sorted) {
-    out[`pic_${p.position}`] = imageUrl(env, url, p.key_web);
-    out[`thumb_${p.position}`] = imageUrl(env, url, p.key_thumb);
+    const cut = CUT_SHOWN.has(p.cut_state) && p.key_cut_web;
+    const v = cut && p.cut_at ? `?v=${p.cut_at}` : '';
+    out[`pic_${p.position}`] = imageUrl(env, url, cut ? p.key_cut_web : p.key_web) + v;
+    out[`thumb_${p.position}`] = imageUrl(env, url, cut ? (p.key_cut_thumb || p.key_cut_web) : p.key_thumb) + v;
     if (admin) {
+      out[`cut_state_${p.position}`] = p.cut_state || '';
+      out[`plain_${p.position}`] = imageUrl(env, url, p.key_web);
+      out[`plain_thumb_${p.position}`] = imageUrl(env, url, p.key_thumb);
+      if (p.key_cut_web) {
+        const cv = p.cut_at ? `?v=${p.cut_at}` : '';
+        out[`cut_${p.position}`] = imageUrl(env, url, p.key_cut_web) + cv;
+        out[`cut_thumb_${p.position}`] = imageUrl(env, url, p.key_cut_thumb || p.key_cut_web) + cv;
+      }
       out[`original_${p.position}`] = imageUrl(env, url, p.key_original);
       out[`original_name_${p.position}`] = p.original_name;
       out[`original_size_${p.position}`] = p.original_size;
@@ -634,7 +696,34 @@ async function getRefs(env) {
 }
 
 function photoKeys(p) {
-  return [...new Set([p.key_original, p.key_web, p.key_thumb].filter(Boolean))];
+  return [...new Set([p.key_original, p.key_web, p.key_thumb, p.key_cut_web, p.key_cut_thumb].filter(Boolean))];
+}
+
+// ---------- Détourage (Cloudflare Images : segment=foreground, modèle BiRefNet) ----------
+// Gratuit jusqu'à 5 000 transformations par mois. Le Worker ne décode rien lui-même (plan gratuit : 10 ms de calcul).
+const CUT_SOURCE_EXT = /\.(jpe?g|png|webp)$/i;
+
+async function cutoutPhoto(env, photo, { thumb = true } = {}) {
+  if (!env.IMAGES) throw new HttpError(500, 'Détourage non configuré (binding IMAGES manquant)');
+  // Source : la photo d'origine en pleine qualité si son format est lisible, sinon la version web
+  const sourceKey = CUT_SOURCE_EXT.test(photo.key_original) ? photo.key_original : photo.key_web;
+  const source = await env.PHOTOS.get(sourceKey);
+  if (!source) throw new HttpError(404, 'Photo d\'origine introuvable');
+  let web;
+  try {
+    const res = (await env.IMAGES.input(source.body)
+      .transform({ segment: 'foreground', width: CUT_SIZE, height: CUT_SIZE, fit: 'scale-down' })
+      .output({ format: 'image/webp', quality: 90 })).response();
+    if (!res.ok) throw new Error(`Images ${res.status}`);
+    web = await res.arrayBuffer();
+  } catch (err) {
+    throw new HttpError(502, `Détourage impossible : ${err.message || err}`);
+  }
+  if (!thumb) return { web };
+  const t = (await env.IMAGES.input(new Blob([web]).stream())
+    .transform({ width: CUT_THUMB_SIZE, height: CUT_THUMB_SIZE, fit: 'scale-down' })
+    .output({ format: 'image/webp', quality: 85 })).response();
+  return { web, thumb: await t.arrayBuffer() };
 }
 
 async function deleteKeys(env, keys) {
