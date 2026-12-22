@@ -50,7 +50,7 @@ ADMIN_ORIGINS = "https://jia999999.github.io"
 # ne passent plus par le Worker. Laisser vide pour commencer.
 PUBLIC_PHOTOS_URL = ""
 # Détourage affiché sur le site : "1" = oui, "0" = photos d'origine (les détourages restent enregistrés)
-SHOW_CUTOUTS = "0"
+SHOW_CUTOUTS = "1"
 
 # Le mot de passe administrateur n'est PAS ici : il est stocké en secret avec
 #   npx wrangler secret put ADMIN_PASSWORD
