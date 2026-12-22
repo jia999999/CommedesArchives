@@ -92,17 +92,17 @@
         .card { position: relative; display: block; cursor: pointer; opacity: 0; transform: translateY(14px); }
         .card.in { opacity: 1; transform: none; transition: opacity .5s ease, transform .5s cubic-bezier(.2,.8,.2,1); }
         .card-media {
-            position: relative; aspect-ratio: 4 / 5; border-radius: var(--radius-field); overflow: hidden; background: var(--surface-2);
+            position: relative; aspect-ratio: 3 / 4; border-radius: var(--radius-field); overflow: hidden; background: var(--surface-2);
             transform: translateZ(0);
         }
         .card-media img {
-            position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+            position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
             opacity: 0; transition: opacity .45s ease, transform .6s cubic-bezier(.2,.8,.2,1);
         }
         .card-media img.ok { opacity: 1; }
         .card-media img.alt { opacity: 0 !important; }
         @media (hover: hover) {
-            .card:hover .card-media img.main { transform: scale(1.03); }
+            .card:hover .card-media img.main { transform: none; }
             .card:hover .card-media img.alt.ok { opacity: 1 !important; }
         }
         .card:active .card-media { transform: scale(.985); transition: transform .15s; }
@@ -144,7 +144,24 @@
         .f-group:last-child { border-bottom: 0; }
         .f-title { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
         .f-chips { display: flex; flex-wrap: wrap; gap: 7px; }
-        label.f-group { display: block; }
+        .dd { border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-field); overflow: hidden; transition: border-color .2s; }
+        .dd.on, .dd.open { border-color: var(--ink); }
+        .dd-btn { width: 100%; display: flex; align-items: center; gap: 10px; padding: 14px 44px 14px 14px; position: relative; background: none; border: 0; font: inherit; font-size: 16px; color: var(--ink); text-align: left; cursor: pointer; }
+        .dd-btn span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dd-btn::after { content: ''; position: absolute; right: 18px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-70%) rotate(45deg); transition: transform .25s ease; }
+        .dd.open .dd-btn::after { transform: translateY(-30%) rotate(-135deg); }
+        .dd-list { display: none; border-top: 1px solid var(--line); max-height: 300px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+        .dd.open .dd-list { display: block; animation: ddIn .2s ease; }
+        @keyframes ddIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+        .dd-opt { width: 100%; display: flex; align-items: center; gap: 10px; padding: 13px 14px; background: none; border: 0; border-bottom: 1px solid var(--surface-2); font: inherit; font-size: 15px; color: var(--ink); text-align: left; cursor: pointer; }
+        .dd-opt:last-child { border-bottom: 0; }
+        .dd-opt:active { background: var(--surface-2); }
+        .dd-opt span { flex: 1; min-width: 0; }
+        .dd-opt em { font-style: normal; font-size: 13px; color: var(--faint); }
+        .dd-check { width: 18px; height: 18px; visibility: hidden; flex: none; }
+        .dd-opt.sel { font-weight: 600; }
+        .dd-opt.sel .dd-check { visibility: visible; }
+        .dd .cdot { width: 14px; height: 14px; margin: 0; flex: none; }
         .f-select { position: relative; display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius-field); padding: 0 14px; transition: border-color .2s; }
         .f-select.on { border-color: var(--ink); }
         .f-select::after { content: ''; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-70%) rotate(45deg); pointer-events: none; }
@@ -181,9 +198,9 @@
         .carousel { position: relative; }
         .slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
         .slides::-webkit-scrollbar { display: none; }
-        .slide { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 4 / 5; background: var(--surface-2); position: relative; cursor: zoom-in; }
+        .slide { flex: 0 0 100%; scroll-snap-align: center; aspect-ratio: 3 / 4; background: var(--surface-2); position: relative; cursor: zoom-in; }
         @media (min-width: 900px) { .slide { border-radius: var(--radius-card); overflow: hidden; } .slides { border-radius: var(--radius-card); } }
-        .slide img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .4s ease; }
+        .slide img { width: 100%; height: 100%; object-fit: contain; display: block; opacity: 0; transition: opacity .4s ease; }
         .slide img.ok { opacity: 1; }
         .dots { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
         .dots span { width: 6px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.6); box-shadow: 0 0 0 .5px rgba(0,0,0,.2); transition: width .25s, background .25s; }
@@ -193,9 +210,9 @@
         .thumbs { display: none; }
         @media (min-width: 900px) {
             .thumbs { display: flex; gap: 8px; margin-top: 10px; }
-            .thumbs button { width: 64px; aspect-ratio: 4 / 5; border: 2px solid transparent; border-radius: 8px; overflow: hidden; padding: 0; background: var(--surface-2); }
+            .thumbs button { width: 64px; aspect-ratio: 3 / 4; border: 2px solid transparent; border-radius: 8px; overflow: hidden; padding: 0; background: var(--surface-2); }
             .thumbs button.on { border-color: var(--ink); }
-            .thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+            .thumbs img { width: 100%; height: 100%; object-fit: contain; display: block; }
         }
         .detail-info { padding: 22px 20px calc(40px + env(safe-area-inset-bottom)); }
         .d-code { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
@@ -562,7 +579,7 @@
                     <button type="button" class="card-edit admin-only" data-edit="${esc(p.id)}" aria-label="Modifier">${ico('edit')}</button>
                 </div>
                 <div class="card-body">
-                    <div class="card-code">${c && c.css ? colorDot(p.color) : ''}${esc(p.code || '—')}</div>
+                    <div class="card-code">${esc(p.code || '—')}</div>
                     ${sub ? `<div class="card-sub">${esc(sub)}</div>` : ''}
                 </div>
             </div>`;
@@ -667,6 +684,7 @@
         const cloneState = (f) => ({ ...f, gamme: new Set(f.gamme), saison: new Set(f.saison), color: new Set(f.color) });
         function openFilters() {
             draft = cloneState(state);
+            openDD = null;
             renderFilters();
             $('scrim').classList.add('open');
             $('filters').classList.add('open');
@@ -685,33 +703,47 @@
             const first = (set) => set.values().next().value || '';
             // Pour chaque valeur : nombre de pièces si on la choisit (avec les autres filtres)
             const count = (kind, v) => { const f = cloneState(draft); f[kind] = new Set([v]); return products.filter((p) => matches(p, f)).length; };
-            const select = (title, kind, values, label = (v) => v, allLabel = 'Toutes') => values.length ? `
-                <label class="f-group"><span class="f-title">${title}</span>
-                    <span class="f-select ${first(draft[kind]) ? 'on' : ''}">
-                        ${kind === 'color' && first(draft.color) ? colorDot(first(draft.color)) : ''}
-                        <select data-kind="${kind}">
-                            <option value="">${allLabel}</option>
-                            ${values.map((v) => `<option value="${esc(v)}" ${draft[kind].has(v) ? 'selected' : ''}>${esc(label(v))} (${count(kind, v)})</option>`).join('')}
-                        </select>
-                    </span>
-                </label>` : '';
+            const check = `<svg class="ico dd-check" viewBox="0 0 24 24"><path d="M5 12.5 10 17 19 7"/></svg>`;
+            // Liste déroulante : un bouton qui déplie la liste des choix juste en dessous
+            const dropdown = (title, key, current, options) => {
+                const cur = options.find((o) => o.value === current) || options[0];
+                const open = openDD === key;
+                return `<div class="f-group"><span class="f-title">${title}</span>
+                    <div class="dd ${open ? 'open' : ''} ${current && key !== 'sort' ? 'on' : ''}">
+                        <button type="button" class="dd-btn" data-dd="${key}" aria-expanded="${open}">${cur.dot || ''}<span>${esc(cur.label)}</span></button>
+                        <div class="dd-list" role="listbox">
+                            ${options.map((o) => `<button type="button" class="dd-opt ${o.value === current ? 'sel' : ''}" data-key="${key}" data-value="${esc(o.value)}" role="option">
+                                ${o.dot || ''}<span>${esc(o.label)}</span>${o.n != null ? `<em>${o.n}</em>` : ''}${check}</button>`).join('')}
+                        </div>
+                    </div></div>`;
+            };
+            const opts = (kind, values, label = (v) => v, all = 'Toutes', dot) =>
+                [{ value: '', label: all }].concat(values.map((v) => ({ value: v, label: label(v), n: count(kind, v), dot: dot ? dot(v) : '' })));
             const sorts = [['recent', 'Plus récentes'], ['saison-desc', 'Saison : récente → ancienne'], ['saison-asc', 'Saison : ancienne → récente'], ['code', 'Code (A → Z)']];
             $('filtersBody').innerHTML =
-                `<label class="f-group"><span class="f-title">Trier par</span><span class="f-select">
-                    <select data-sort>${sorts.map(([k, l]) => `<option value="${k}" ${draft.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-                </span></label>` +
-                select('Gamme', 'gamme', gammes) +
-                select('Saison', 'saison', saisons) +
-                select('Couleur', 'color', colors, (k) => colorInfo(k).label);
+                dropdown('Trier par', 'sort', draft.sort, sorts.map(([value, label]) => ({ value, label }))) +
+                (gammes.length ? dropdown('Gamme', 'gamme', first(draft.gamme), opts('gamme', gammes)) : '') +
+                (saisons.length ? dropdown('Saison', 'saison', first(draft.saison), opts('saison', saisons)) : '') +
+                (colors.length ? dropdown('Couleur', 'color', first(draft.color), opts('color', colors, (k) => colorInfo(k).label, 'Toutes', (k) => colorDot(k))) : '');
             const n = products.filter((p) => matches(p, draft)).length;
             $('filtersApply').textContent = n ? `Voir ${n} pièce${n > 1 ? 's' : ''}` : 'Aucune pièce';
             $('filtersApply').disabled = !n;
         }
-        $('filtersBody').addEventListener('change', (e) => {
-            const sel = e.target.closest('select');
-            if (!sel) return;
-            if (sel.hasAttribute('data-sort')) draft.sort = sel.value;
-            else draft[sel.dataset.kind] = new Set(sel.value ? [sel.value] : []);
+        let openDD = null; // liste déroulante ouverte dans les filtres
+        $('filtersBody').addEventListener('click', (e) => {
+            const btn = e.target.closest('.dd-btn');
+            if (btn) {
+                openDD = openDD === btn.dataset.dd ? null : btn.dataset.dd;
+                renderFilters();
+                const list = $('filtersBody').querySelector('.dd.open');
+                if (list) list.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+                return;
+            }
+            const o = e.target.closest('.dd-opt');
+            if (!o) return;
+            if (o.dataset.key === 'sort') draft.sort = o.dataset.value;
+            else draft[o.dataset.key] = new Set(o.dataset.value ? [o.dataset.value] : []);
+            openDD = null;
             renderFilters();
         });
         $('filterBtn').addEventListener('click', openFilters);
@@ -777,7 +809,7 @@
                 ['Composition', p.material], ['Collaboration', p.collab], ['Année AD', p.ad ? 'AD' + p.ad : ''],
             ].filter((r) => r[1]);
             $('detailInfo').innerHTML = `
-                <h1 class="d-name">${c && c.css ? colorDot(p.color) : ''}${esc(p.code || 'Sans code')}</h1>
+                <h1 class="d-name">${esc(p.code || 'Sans code')}</h1>
                 ${p.gamme ? `<div class="d-sub">${esc(p.gamme)}</div>` : ''}
                 <dl class="specs">${rows.map(([k, v, html]) => `<div class="spec"><dt>${k}</dt><dd>${html ? v : esc(v)}</dd></div>`).join('')}</dl>
                 ${p.ocr ? `<details class="label-text"><summary>${ico('right')}Texte de l'étiquette</summary><pre>${esc(p.ocr)}</pre></details>` : ''}
