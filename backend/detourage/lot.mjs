@@ -10,6 +10,16 @@ const API = process.env.API_URL;
 const H = { Authorization: 'Bearer ' + encodeURIComponent(process.env.ADMIN_PASSWORD), 'Content-Type': 'application/json' };
 const LIMIT = Number(process.env.LIMIT || 0) || Infinity;
 
+// Mode « originale id:pos id:pos … » : remettre ces photos en version originale (détourage raté), puis s'arrêter
+if (process.env.ORIGINALE) {
+  for (const item of process.env.ORIGINALE.trim().split(/\s+/)) {
+    const [id, pos] = item.split(':').map(Number);
+    const r = await fetch(`${API}/api/admin/articles/${id}/photos/${pos}/cutout`, { method: 'POST', headers: H, body: JSON.stringify({ action: 'off' }) });
+    console.log(`pièce ${id} photo ${pos} → originale : ${r.status}`);
+  }
+  process.exit(0);
+}
+
 const { articles } = await (await fetch(`${API}/api/admin/articles`, { headers: H })).json();
 const todo = [];
 for (const a of articles) for (let pos = 1; pos <= 6; pos++) if (a[`pic_${pos}`] && !a[`cut_state_${pos}`]) todo.push({ a, pos });

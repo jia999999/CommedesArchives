@@ -35,7 +35,8 @@ jobs:
           API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
         run: |
           MODE=$(tr -d '[:space:]' < detourage/lancer.txt)
-          if [ "$MODE" = "tout" ]; then node detourage/lot.mjs
+          if [ "$(head -c 9 detourage/lancer.txt)" = "originale" ]; then ORIGINALE="$(cut -c 10- detourage/lancer.txt)" node detourage/lot.mjs
+          elif [ "$MODE" = "tout" ]; then node detourage/lot.mjs
           elif [ "$MODE" -gt 0 ] 2>/dev/null; then LIMIT="$MODE" node detourage/lot.mjs
           else echo "En pause (lancer.txt = $MODE)"; fi
       - name: Publier la planche de contrôle (branche « apercus-detourage », hors du site)
