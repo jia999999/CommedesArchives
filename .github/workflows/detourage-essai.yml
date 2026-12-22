@@ -7,6 +7,9 @@ on:
     paths: ['backend/detourage/essai.mjs']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   essai:
     runs-on: ubuntu-latest
@@ -26,8 +29,10 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           API_URL: https://commedesarchives-api.jamagnaudet2.workers.dev
         run: node detourage/essai.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: detourage
-          path: backend/detourage/resultats
+      - name: Publier les planches sur la branche « apercus-detourage » (hors du site)
+        run: |
+          cd detourage/planches
+          git init -q -b apercus-detourage
+          git -c user.name="github-actions" -c user.email="actions@github.com" add -A
+          git -c user.name="github-actions" -c user.email="actions@github.com" commit -qm "Planches de détourage"
+          git push -f -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" apercus-detourage

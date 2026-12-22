@@ -57,3 +57,30 @@ for (const x of sample) {
   fs.writeFileSync(`${OUT}/${name}-plain.webp`, Buffer.from(await (await fetch(a[`plain_${x.pos}`])).arrayBuffer()));
   console.log(name, x.color, 'OK', ms + ' ms');
 }
+
+// Planches de comparaison : photo d'origine | sur damier | sur fond sombre | sur le gris du catalogue
+const names = [...new Set(fs.readdirSync(OUT).filter((f) => f.endsWith('-cut.webp')).map((f) => f.replace('-cut.webp', '')))];
+const W = 315, Hh = 420, T = 15;
+const tiles = [];
+for (let y = 0; y < Hh; y += T) for (let x = 0; x < W; x += T) if (((x + y) / T) % 2) tiles.push({ input: { create: { width: T, height: T, channels: 3, background: '#d0d0d0' } }, left: x, top: y });
+const checker = await sharp({ create: { width: W, height: Hh, channels: 3, background: '#ffffff' } }).composite(tiles).png().toBuffer();
+const on = async (bg, cut) => sharp(bg).composite([{ input: cut }]).png().toBuffer();
+const flat = (c) => sharp({ create: { width: W, height: Hh, channels: 3, background: c } }).png().toBuffer();
+fs.mkdirSync('detourage/planches', { recursive: true });
+for (let g = 0; g < names.length; g += 4) {
+  const rows = [];
+  for (const n of names.slice(g, g + 4)) {
+    const plain = await sharp(`${OUT}/${n}-plain.webp`).resize(W, Hh, { fit: 'contain', background: '#ffffff' }).png().toBuffer();
+    const cut = await sharp(`${OUT}/${n}-cut.webp`).resize(W, Hh, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+    const label = Buffer.from(`<svg width="${W * 4 + 30}" height="30"><text x="5" y="22" font-size="20" font-family="sans-serif">${n}</text></svg>`);
+    rows.push(await sharp({ create: { width: W * 4 + 30, height: Hh + 30, channels: 3, background: '#ffffff' } }).composite([
+      { input: label, left: 0, top: 0 }, { input: plain, left: 0, top: 30 },
+      { input: await on(checker, cut), left: W + 10, top: 30 }, { input: await on(await flat('#2b2b2b'), cut), left: 2 * W + 20, top: 30 },
+      { input: await on(await flat('#f5f5f5'), cut), left: 3 * W + 30, top: 30 },
+    ]).png().toBuffer());
+  }
+  await sharp({ create: { width: W * 4 + 30, height: rows.length * (Hh + 40), channels: 3, background: '#ffffff' } })
+    .composite(rows.map((r, i) => ({ input: r, left: 0, top: i * (Hh + 40) }))).jpeg({ quality: 82 }).toFile(`detourage/planches/planche-${g / 4}.jpg`);
+}
+fs.copyFileSync(`${OUT}/inventaire.json`, 'detourage/planches/inventaire.json');
+console.log('Planches :', fs.readdirSync('detourage/planches').join(', '));
