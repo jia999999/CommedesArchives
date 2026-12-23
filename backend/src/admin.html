@@ -762,6 +762,7 @@
   function openEditor(article) {
     clearTimeout(autoTimer);
     lastAutoCompo = '';
+    autoDerived = article && parser ? parser.derive(article.code, article.ad) : {};
     current = article;
     dirty = false;
     $('editTitle').textContent = article ? (article.name || article.code || 'Pièce #' + article.id) : 'Nouvelle pièce';
@@ -793,7 +794,7 @@
     clearTimeout(autoTimer);
     if (!dirty) return;
     const data = formData();
-    if (!current && !FIELDS.some((f) => String(data[f]).trim())) return;
+    if (!current && !FIELDS.some((f) => String(data[f]).trim())) { dirty = false; setSaveState(''); return; } // fiche vide : rien à enregistrer
     try { await save(true); } catch (err) { setSaveState('Erreur : ' + err.message, 'err'); }
   }
   function setSaveState(text, kind = '') {
@@ -805,7 +806,11 @@
     if (['f_color_other', 'f_collab'].includes(e.target.id)) renderChips();
   });
   $('articleForm').addEventListener('change', () => markDirty());
-  $('f_code').addEventListener('input', () => { $('f_code').value = $('f_code').value.toUpperCase(); applyDerived(); });
+  $('f_code').addEventListener('input', () => {
+    const el = $('f_code'), up = el.value.toUpperCase();
+    if (up !== el.value) { const at = el.selectionStart; el.value = up; el.setSelectionRange(at, at); } // le curseur reste en place
+    applyDerived();
+  });
   $('f_ad').addEventListener('input', () => applyDerived());
   ['f_gamme', 'f_saison', 'f_type', 'f_num', 'f_material'].forEach((id) => $(id).addEventListener('input', () => renderSummary()));
 
@@ -888,12 +893,17 @@
   });
 
   // Recalcule gamme / saison / type / numéro (comme les formules AppSheet)
+  let autoDerived = {}; // dernières valeurs remplies automatiquement (à effacer si le code ne les donne plus)
   function applyDerived() {
     if (!parser) return;
     const code = $('f_code').value.trim();
     const ad = $('f_ad').value.trim();
     const d = parser.derive(code, ad);
-    for (const f of ['gamme', 'type', 'num', 'saison']) if (d[f]) $('f_' + f).value = d[f];
+    for (const f of ['gamme', 'type', 'num', 'saison']) {
+      if (d[f]) $('f_' + f).value = d[f];
+      else if (autoDerived[f] && $('f_' + f).value === autoDerived[f]) $('f_' + f).value = ''; // une saisie manuelle est gardée
+    }
+    autoDerived = d;
     updateAdChoices();
     const hint = $('deriveHint');
     if (code && !d.num) hint.textContent = 'Code non reconnu : forme attendue « HN-T048 ». Tu peux remplir les champs à la main.';
@@ -916,8 +926,10 @@
 
   // Les enregistrements passent l'un après l'autre (jamais deux créations en même temps)
   let saveChain = Promise.resolve();
+  let saving = 0; // enregistrements en cours
   function save(allowEmpty = false) {
-    const run = saveChain.then(() => doSave(allowEmpty));
+    saving++;
+    const run = saveChain.then(() => doSave(allowEmpty)).finally(() => { saving--; });
     saveChain = run.catch(() => {});
     return run;
   }
@@ -951,7 +963,11 @@
   async function leaveEditor() {
     if (busySlots.size || tagBusy) { toast('Patiente, des photos sont en cours d\'envoi', true); return false; }
     try { await autoSave(); await saveChain; } catch { /* message déjà affiché */ }
-    if (dirty) { toast('Impossible d\'enregistrer : vérifie ta connexion', true); return false; }
+    if (dirty) {
+      if (!confirm('Impossible d\'enregistrer : vérifie ta connexion. Quitter quand même et perdre les dernières modifications ?')) return false;
+      clearTimeout(autoTimer);
+      dirty = false;
+    }
     fillSuggestions();
     renderList();
     return true;
@@ -964,20 +980,24 @@
   });
   $('nextBtn').addEventListener('click', async () => {
     // Si tout est déjà enregistré : l'appareil photo s'ouvre tout de suite pour la pièce suivante
-    if (!dirty && !busySlots.size && !tagBusy) { fillSuggestions(); newPiece(); return; }
+    if (!dirty && !saving && !busySlots.size && !tagBusy) { fillSuggestions(); newPiece(); return; }
     if (await leaveEditor()) { openEditor(null); toast('Pièce enregistrée · photographie l\'étiquette suivante'); }
   });
 
   $('deleteBtn').addEventListener('click', async () => {
     if (!current) return;
+    if (busySlots.size || tagBusy) { toast('Patiente, des photos sont en cours d\'envoi', true); return; }
     if (!confirm(`Supprimer définitivement « ${current.name || current.code || 'cet article'} » et toutes ses photos ? Cette action est irréversible.`)) return;
+    clearTimeout(autoTimer); // plus rien à enregistrer sur cette pièce
     try {
+      await saveChain;
       await api('/api/admin/articles/' + current.id, { method: 'DELETE' });
+      dirty = false;
       articles = articles.filter((a) => a.id !== current.id);
       toast('Article supprimé');
       renderList();
       goList();
-    } catch (err) { toast(err.message, true); }
+    } catch (err) { toast(err.message, true); if (dirty) markDirty(); }
   });
 
   // ---------- Étiquette ----------
@@ -1229,7 +1249,11 @@
     const files = [...$('multiInput').files];
     const free = freeSlots();
     if (files.length > free.length) toast(`Seulement ${free.length} emplacement(s) libre(s) : les photos en trop sont ignorées`, true);
-    for (let i = 0; i < Math.min(files.length, free.length); i++) await uploadPhoto(free[i], files[i]);
+    for (const file of files.slice(0, free.length)) {
+      const pos = freeSlots()[0]; // recalculé à chaque photo : une autre a pu être ajoutée entre-temps
+      if (!pos) { toast('Plus d\'emplacement libre : les photos en trop sont ignorées', true); break; }
+      await uploadPhoto(pos, file);
+    }
   });
 
   function setProgress(pos, text) {
@@ -1240,13 +1264,13 @@
   async function uploadPhoto(pos, file) {
     if (!file.type.startsWith('image/') && !/\.(heic|heif|tiff?)$/i.test(file.name)) return toast('Ce fichier n\'est pas une image', true);
     if (file.size > 95 * 1024 * 1024) return toast('Image trop lourde (95 Mo maximum)', true);
+    busySlots.add(pos); // emplacement réservé tout de suite
+    renderSlots();
     try {
       // La pièce doit exister avant d'y attacher des photos
       if (!current || dirty) await save(true);
-    } catch (err) { return toast(err.message, true); }
+    } catch (err) { busySlots.delete(pos); renderSlots(); return toast(err.message, true); }
 
-    busySlots.add(pos);
-    renderSlots();
     const id = current.id;
     try {
       const transparent = await hasTransparency(file).catch(() => false);
@@ -1716,6 +1740,8 @@
   ];
   function openCutView(filter) {
     if (filter) cutFilter = filter;
+    // Un aperçu laissé en attente peut ne plus correspondre à la photo (déplacée ou remplacée depuis)
+    for (const [key, p] of cutPreview) if (!cutBusy.has(key)) { URL.revokeObjectURL(p.url); cutPreview.delete(key); }
     renderCutView();
     show('cutView');
   }
@@ -1760,7 +1786,11 @@
     if (current && current.id === art.id) current = art;
   }
   $('cutBtn').addEventListener('click', () => openCutView());
-  $('cutBackBtn').addEventListener('click', () => goList());
+  $('cutBackBtn').addEventListener('click', () => {
+    if (cutBusy.size) { toast('Patiente, un détourage est en cours', true); return; }
+    renderList();
+    goList();
+  });
   $('cutTabs').addEventListener('click', (e) => {
     const b = e.target.closest('[data-f]');
     if (b) { cutFilter = b.dataset.f; renderCutView(); }
@@ -1836,7 +1866,15 @@
     $('embedWait').classList.remove('hidden');
     // Le catalogue envoie le mot de passe et ce qu'il faut ouvrir (nouvelle pièce, pièce n°…, tables)
     window.addEventListener('message', async (e) => {
-      if (!ADMIN_ORIGINS.includes(e.origin) || !e.data || e.data.type !== 'cda-auth') return;
+      if (!ADMIN_ORIGINS.includes(e.origin) || !e.data) return;
+      // Bouton ou geste « retour » dans le catalogue : même effet que la flèche de l'écran ouvert
+      if (e.data.type === 'cda-back') {
+        const back = { editView: 'backBtn', refsView: 'refsBackBtn', cutView: 'cutBackBtn' };
+        const view = Object.keys(back).find((id) => !$(id).classList.contains('hidden'));
+        if (view) $(back[view]).click(); else goList();
+        return;
+      }
+      if (e.data.type !== 'cda-auth') return;
       parentOrigin = e.origin;
       password = String(e.data.password || '');
       try {
