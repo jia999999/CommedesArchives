@@ -275,7 +275,7 @@ async function route(request, env) {
     });
   }
   if ((method === 'GET' || method === 'HEAD') && path.startsWith('/img/')) {
-    return serveImage(request, env, decodeURIComponent(url.pathname.slice(5)));
+    return serveImage(request, env, decodeURIComponent(url.pathname.slice(5)), url.searchParams.get('k'));
   }
   if (method === 'GET' && path === '/api/health') {
     return json({ ok: true, version: API_VERSION, fields: FIELDS, ocr: env.GOOGLE_VISION_KEY ? 'google' : 'ai' }, 200, publicCors(env));
@@ -465,8 +465,8 @@ async function adminRoute(request, env, url, path, method) {
       // Recadrage seul : on garde l'état choisi (vérifié, refusé…) ; nouveau détourage : affiché automatiquement
       const state = action === 'trim' && photo.cut_state ? photo.cut_state : 'auto';
       await env.DB.prepare(
-        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = ?, cut_at = ?, cut_level = 'fort' WHERE article_id = ? AND position = ?"
-      ).bind(keyCutWeb, keyCutThumb, state, String(Date.now()), id, pos).run();
+        "UPDATE photos SET key_cut_web = ?, key_cut_thumb = ?, cut_state = ?, cut_at = ?, cut_level = ? WHERE article_id = ? AND position = ?"
+      ).bind(keyCutWeb, keyCutThumb, state, String(Date.now()), action === 'trim' && photo.cut_level ? photo.cut_level : 'fort', id, pos).run();
       await deleteKeys(env, [photo.key_cut_web, photo.key_cut_thumb].filter((k) => k && k !== keyCutWeb && k !== keyCutThumb));
     } else if (action === 'upload') {
       // Détourage plus doux calculé par le formulaire (à partir du détourage fort), fichiers déjà envoyés
@@ -609,23 +609,26 @@ async function listArticles(env, url, { admin }) {
     env.DB.prepare('SELECT * FROM articles ORDER BY id DESC').all(),
     env.DB.prepare('SELECT * FROM photos').all(),
   ]);
+  const originalToken = admin ? await originalsToken(env) : '';
   const byArticle = new Map();
   for (const p of photos.results) {
     if (!byArticle.has(p.article_id)) byArticle.set(p.article_id, []);
     byArticle.get(p.article_id).push(p);
   }
-  return articles.results.map((a) => formatArticle(env, url, a, byArticle.get(a.id) || [], admin));
+  return articles.results.map((a) => formatArticle(env, url, a, byArticle.get(a.id) || [], admin, originalToken));
 }
 
 async function getArticle(env, url, id, { admin }) {
   const a = await env.DB.prepare('SELECT * FROM articles WHERE id = ?').bind(id).first();
   if (!a) return null;
   const { results } = await env.DB.prepare('SELECT * FROM photos WHERE article_id = ?').bind(id).all();
-  return formatArticle(env, url, a, results, admin);
+  return formatArticle(env, url, a, results, admin, admin ? await originalsToken(env) : '');
 }
 
 // Format compatible avec l'ancien site (pic_1 … pic_6, front = 'Y' / 'N')
-function formatArticle(env, url, a, photos, admin) {
+function formatArticle(env, url, a, photos, admin, originalToken) {
+  // Les originaux ne s'ouvrent qu'avec le jeton donné à l'admin
+  const adminUrl = (key) => imageUrl(env, url, key) + (ORIGINAL_RE.test(key) ? `?k=${originalToken}` : '');
   const out = { id: a.id };
   for (const f of FIELDS) out[f] = a[f] ?? '';
   out.front = a.front ? 'Y' : 'N';
@@ -634,9 +637,9 @@ function formatArticle(env, url, a, photos, admin) {
   if (admin) {
     out.legacy_id = a.legacy_id;
     if (a.tag_web) {
-      out.tag_url = imageUrl(env, url, a.tag_web);
-      out.tag_thumb = imageUrl(env, url, a.tag_thumb || a.tag_web);
-      out.tag_original = imageUrl(env, url, a.tag_original || a.tag_web);
+      out.tag_url = adminUrl(a.tag_web);
+      out.tag_thumb = adminUrl(a.tag_thumb || a.tag_web);
+      out.tag_original = adminUrl(a.tag_original || a.tag_web);
     }
   }
   const sorted = [...photos].sort((x, y) => x.position - y.position);
@@ -656,7 +659,7 @@ function formatArticle(env, url, a, photos, admin) {
         out[`cut_${p.position}`] = imageUrl(env, url, p.key_cut_web) + cv;
         out[`cut_thumb_${p.position}`] = imageUrl(env, url, p.key_cut_thumb || p.key_cut_web) + cv;
       }
-      out[`original_${p.position}`] = imageUrl(env, url, p.key_original);
+      out[`original_${p.position}`] = adminUrl(p.key_original);
       out[`original_name_${p.position}`] = p.original_name;
       out[`original_size_${p.position}`] = p.original_size;
     }
@@ -801,14 +804,31 @@ async function deleteKeys(env, keys) {
 
 // ---------- Images ----------
 
-async function serveImage(request, env, key) {
+const ORIGINAL_RE = /\/original\.[a-z]+$/;
+
+// Jeton des photos d'origine, dérivé du mot de passe : elles peuvent contenir le lieu de prise de vue
+async function originalsToken(env) {
+  if (!env.ADMIN_PASSWORD) return '';
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', enc.encode(env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Buffer.from(await crypto.subtle.sign('HMAC', key, enc.encode('photos-originales'))).toString('hex').slice(0, 40);
+}
+
+async function canSeeOriginal(env, key, token) {
+  if (token && env.ADMIN_PASSWORD && await safeEqual(token, await originalsToken(env))) return true;
+  // Sans version web (format non lu par le navigateur), l'original est la photo affichée sur le site
+  return !!(await env.DB.prepare('SELECT 1 AS ok FROM photos WHERE key_original = ? AND (key_web = key_original OR key_thumb = key_original)').bind(key).first());
+}
+
+async function serveImage(request, env, key, token) {
   if (!BLOB_KEY_RE.test(key)) throw new HttpError(404, 'Image introuvable');
+  if (ORIGINAL_RE.test(key) && !(await canSeeOriginal(env, key, token))) throw new HttpError(404, 'Image introuvable');
   const object = await env.PHOTOS.get(key, { onlyIf: request.headers });
   if (!object) throw new HttpError(404, 'Image introuvable');
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('ETag', object.httpEtag);
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+  headers.set('Cache-Control', `${token ? 'private' : 'public'}, max-age=31536000, immutable`);
   headers.set('Access-Control-Allow-Origin', '*');
   if (!('body' in object) || !object.body) return new Response(null, { status: 304, headers });
   return new Response(request.method === 'HEAD' ? null : object.body, { headers });

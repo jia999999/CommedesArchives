@@ -16,7 +16,8 @@ Au-delà de 10 Go de photos, R2 coûte environ 0,015 à 0,0185 $ par Go et par m
 - Pour ajouter un article : `https://<ton-worker>.workers.dev/admin`, depuis l'ordinateur ou le téléphone.
 - **L'original est conservé tel quel**, en pleine qualité. Le navigateur crée en plus une
   version web (2000 px) et une miniature (700 px) en WebP, que le site affiche.
-- Les originaux ne sont **jamais** donnés par l'API publique. On les ouvre depuis `/admin` (bouton « Original »).
+- Les originaux ne sont **jamais** donnés par l'API publique. On les ouvre depuis `/admin` (bouton « Original »),
+  avec un jeton dérivé du mot de passe : changer le mot de passe rend les anciens liens invalides.
 - Les visiteurs ne peuvent que lire. Ajouter, modifier ou supprimer demande le mot de passe administrateur.
 
 ---
@@ -126,7 +127,7 @@ servies directement par R2, sans limite de requêtes et toujours sans frais de b
 ## Pour développer
 
 ```bash
-npm test                                                             # 17 tests automatiques (API + migration)
+npm test                                                             # tests automatiques (API + migration)
 node --no-warnings --import ./test/register.mjs test/dev-server.mjs  # démo locale sans compte Cloudflare
 ```
 La démo locale tourne sur http://localhost:8787/admin (mot de passe `motdepasse-test`) et

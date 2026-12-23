@@ -406,7 +406,7 @@
 
         async function checkAdmin(pwd) {
             const r = await fetch(`${API_URL}/api/admin/check`, { headers: { Authorization: 'Bearer ' + encodeURIComponent(pwd) } });
-            if (r.status === 401) throw new Error('Mot de passe incorrect');
+            if (r.status === 401) throw Object.assign(new Error('Mot de passe incorrect'), { refused: true });
             if (!r.ok) throw new Error('Connexion impossible (' + r.status + ')');
         }
         function setAdmin(on) { document.body.classList.toggle('is-admin', on); }
@@ -439,9 +439,12 @@
                 err.style.display = 'block';
             }
         });
-        if (adminPwd) checkAdmin(adminPwd).then(() => setAdmin(true)).catch(() => adminLogout());
+        // Déconnexion seulement si le mot de passe est refusé, pas pour une simple coupure de réseau
+        if (adminPwd) checkAdmin(adminPwd).then(() => setAdmin(true)).catch((err) => { if (err.refused) adminLogout(); else setAdmin(true); });
 
         // Formulaire d'ajout / modification : s'ouvre par-dessus le catalogue
+        let editorReady = false; // le formulaire a répondu : il sait enregistrer avant de se fermer
+        let editorTimer = null;
         function openEditor(what) {
             if (!adminPwd) { openLogin(); return; }
             closeModal();
@@ -456,16 +459,24 @@
             overlay.appendChild(frame);
             overlay.classList.add('open');
             document.body.style.overflow = 'hidden';
+            pushLayer('editor');
+            editorReady = false;
+            clearTimeout(editorTimer);
+            editorTimer = setTimeout(() => { closeEditor(); alert('Administration indisponible : vérifie ta connexion puis réessaie.'); }, 30000);
         }
-        function closeEditor() {
+        function closeEditor(fromHistory) {
             const overlay = document.getElementById('editorOverlay');
+            if (!overlay.classList.contains('open')) return;
+            clearTimeout(editorTimer);
             overlay.classList.remove('open');
             overlay.innerHTML = '';
             document.body.style.overflow = '';
+            if (!fromHistory) popLayer('editor');
         }
         window.addEventListener('message', (e) => {
             if (e.origin !== API_ORIGIN || !e.data) return;
-            if (e.data.type === 'cda-close') { closeEditor(); if (e.data.changed) loadData(true); }
+            if (e.data.type === 'cda-ready') { editorReady = true; clearTimeout(editorTimer); }
+            else if (e.data.type === 'cda-close') { closeEditor(); if (e.data.changed) loadData(true); }
             else if (e.data.type === 'cda-logout') { closeEditor(); adminLogout(); openLogin(); }
             else if (e.data.type === 'cda-error') { closeEditor(); alert('Administration indisponible : ' + e.data.message); }
         });
@@ -523,7 +534,7 @@
         }
 
         async function loadData(fresh) {
-            if (!products.length) showSkeleton();
+            if (!products.length) { showSkeleton(); $('empty').classList.add('hidden'); }
             try {
                 // Après une modification : on contourne le cache pour voir tout de suite le résultat
                 const response = await fetch(`${API_URL}/api/articles${fresh ? '?t=' + Date.now() : ''}`);
@@ -536,8 +547,13 @@
                 else if (openId) { const p = products.find((x) => String(x.id) === String(openId)); if (p) fillDetail(p); }
             } catch (error) {
                 console.error(error);
+                if (products.length) { // le catalogue déjà affiché reste en place
+                    renderMeta();
+                    $('meta').insertAdjacentHTML('beforeend', '<button class="reset-link" id="reloadBtn">Actualisation impossible, réessayer</button>');
+                    return;
+                }
                 $('grid').innerHTML = '';
-                $('empty').innerHTML = '<strong>Chargement impossible</strong>Vérifie ta connexion puis réessaie.';
+                $('empty').innerHTML = '<strong>Chargement impossible</strong>Vérifie ta connexion puis réessaie.<br><button type="button" class="reset-link" id="retryBtn">Réessayer</button>';
                 $('empty').classList.remove('hidden');
             }
         }
@@ -649,7 +665,9 @@
             render();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         });
+        $('empty').addEventListener('click', (e) => { if (e.target.closest('#retryBtn')) loadData(); });
         $('meta').addEventListener('click', (e) => {
+            if (e.target.closest('#reloadBtn')) { loadData(true); return; }
             if (e.target.closest('#resetAll')) { resetFilters(); return; }
             const c = e.target.closest('.active-chip');
             if (!c) return;
@@ -764,7 +782,8 @@
         (function () {
             const panel = $('filters');
             let y0 = null, dy = 0;
-            panel.addEventListener('touchstart', (e) => { if ($('filtersBody').scrollTop > 0 && !e.target.closest('.grabber, .sheet-head')) return; y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+            // Dans une liste dépliée, le doigt fait défiler la liste : il ne ferme pas la feuille
+            panel.addEventListener('touchstart', (e) => { if (e.target.closest('.dd-list')) return; if ($('filtersBody').scrollTop > 0 && !e.target.closest('.grabber, .sheet-head')) return; y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
             panel.addEventListener('touchmove', (e) => {
                 if (y0 == null) return;
                 dy = Math.max(0, e.touches[0].clientY - y0);
@@ -776,6 +795,7 @@
                 if (dy > 90) closeFilters();
                 y0 = null;
             });
+            panel.addEventListener('touchcancel', () => { y0 = null; panel.style.transition = ''; panel.style.transform = ''; });
         })();
 
         // ---------- Fiche d'une pièce ----------
@@ -871,25 +891,49 @@
                 if (dy > 110) closeModal();
                 y0 = null;
             });
+            d.addEventListener('touchcancel', () => { y0 = null; d.style.transition = ''; d.style.transform = ''; });
         })();
 
-        // ---------- Retour (bouton ou geste « retour ») ferme la fiche ou les filtres ----------
-        const layers = [];
+        // ---------- Retour (bouton ou geste « retour ») ferme ce qui est ouvert au-dessus ----------
+        // Une entrée d'historique par élément ouvert : filtres, fiche, photo plein écran, formulaire.
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; // la page garde sa position toute seule
+        const layers = [];     // éléments ouverts, du plus ancien au plus récent
+        let waiting = [];      // ouvertures en attente de la fin d'un retour demandé par le site
+        let pendingBacks = 0;  // retours demandés par le site (history.go), pas par l'utilisateur
         function pushLayer(name, url) {
             layers.push(name);
-            history.pushState({ layer: name }, '', url || location.href);
+            if (pendingBacks) waiting.push({ name, url });
+            else history.pushState({ layer: name }, '', url || location.href);
         }
         function popLayer(name) {
             const i = layers.lastIndexOf(name);
             if (i === -1) return;
-            layers.splice(i, 1);
-            if (history.state && history.state.layer === name) history.back();
+            const closed = layers.splice(i).length;
+            const notYetPushed = Math.min(closed, waiting.length);
+            waiting = waiting.slice(0, waiting.length - notYetPushed);
+            if (closed > notYetPushed) { pendingBacks++; history.go(notYetPushed - closed); }
         }
         window.addEventListener('popstate', () => {
-            const top = layers.pop();
-            if (top === 'detail') closeModal(true);
-            else if (top === 'filters') closeFilters(true);
-            if (!layers.length && /[?&]p=/.test(location.search)) history.replaceState(null, '', location.pathname);
+            if (pendingBacks) {
+                pendingBacks--;
+                if (pendingBacks) return;
+            } else {
+                const top = layers.pop();
+                if (top === 'viewer') closeViewer(true);
+                else if (top === 'detail') closeModal(true);
+                else if (top === 'filters') closeFilters(true);
+                else if (top === 'editor') {
+                    // Le formulaire enregistre d'abord, puis demande lui-même sa fermeture
+                    if (editorReady) {
+                        pushLayer('editor');
+                        document.querySelector('#editorOverlay iframe').contentWindow.postMessage({ type: 'cda-back' }, API_ORIGIN);
+                    } else closeEditor(true);
+                }
+            }
+            if (!layers.includes('detail') && /[?&]p=/.test(location.search)) history.replaceState(null, '', location.pathname);
+            const next = waiting;
+            waiting = [];
+            next.forEach((l) => history.pushState({ layer: l.name }, '', l.url || location.href));
         });
 
         // Lien direct vers une pièce : catalogue-api.html?p=12 (ou ?id=12), et ?gamme=… depuis l'accueil
@@ -914,10 +958,13 @@
             pv.i = Math.max(0, Math.min(currentPics.length - 1, i || 0));
             document.getElementById('photoViewer').classList.add('open');
             showViewerPhoto();
+            pushLayer('viewer');
         }
-        function closeViewer() {
+        function closeViewer(fromHistory) {
+            if (!document.getElementById('photoViewer').classList.contains('open')) return;
             document.getElementById('photoViewer').classList.remove('open');
             pvImg().removeAttribute('src');
+            if (!fromHistory) popLayer('viewer');
         }
         function viewerGo(step) {
             if (currentPics.length < 2) { resetZoom(true); return; }
@@ -998,6 +1045,7 @@
                     apply(false);
                 } else if (t.length === 1 && start.px != null) {
                     const dx = t[0].clientX - start.px, dy = t[0].clientY - start.py;
+                    if (Math.hypot(dx, dy) > 10) lastTap = 0; // un balayage n'est pas la 1re moitié d'un double-tap
                     if (swipe) { // pas de zoom : on accompagne le geste (photo suivante / fermer)
                         swipe.dx = dx; swipe.dy = dy;
                         const down = Math.abs(dy) > Math.abs(dx) && dy > 0;

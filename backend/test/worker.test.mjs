@@ -97,7 +97,7 @@ test('envoi de photo : 3 versions, l\'original n\'est pas exposé publiquement',
   const { folder, article } = await uploadPhoto(env, a.id, 1);
   assert.equal(article.pic_1, `${BASE}/img/${folder}/web.webp`);
   assert.equal(article.thumb_1, `${BASE}/img/${folder}/thumb.webp`);
-  assert.equal(article.original_1, `${BASE}/img/${folder}/original.jpg`);
+  assert.match(article.original_1, new RegExp(`^${BASE}/img/${folder}/original\\.jpg\\?k=[0-9a-f]{40}$`));
   assert.equal(article.original_name_1, 'IMG_0001.jpg');
 
   const pub = (await (await call(env, 'GET', '/api/articles', { auth: false })).json()).articles[0];
@@ -105,6 +105,14 @@ test('envoi de photo : 3 versions, l\'original n\'est pas exposé publiquement',
   assert.equal(pub.thumb_1, article.thumb_1);
   assert.equal(pub.original_1, undefined);
   assert.equal(pub.pic_2, undefined);
+
+  // L'adresse de l'original se devine à partir de la photo publique : sans le jeton de l'admin, elle est refusée
+  const get = (path) => call(env, 'GET', path, { auth: false });
+  assert.equal((await get(`/img/${folder}/original.jpg`)).status, 404);
+  assert.equal((await get(`/img/${folder}/original.jpg?k=${'0'.repeat(40)}`)).status, 404);
+  const own = await get(article.original_1.slice(BASE.length));
+  assert.equal(own.status, 200);
+  assert.match(own.headers.get('Cache-Control'), /private/);
 });
 
 test('les images sont servies avec cache et ETag', async () => {
@@ -164,6 +172,7 @@ test('sans versions web, l\'original est utilisé partout', async () => {
   const { folder, article } = await uploadPhoto(env, a.id, 1, { web: false, thumb: false });
   assert.equal(article.pic_1, `${BASE}/img/${folder}/original.jpg`);
   assert.equal(article.thumb_1, article.pic_1);
+  assert.equal((await call(env, 'GET', `/img/${folder}/original.jpg`, { auth: false })).status, 200); // c'est la photo du site
 });
 
 test('remplacer une photo supprime les anciens fichiers', async () => {
@@ -274,7 +283,8 @@ test('photo de l\'étiquette : envoi, remplacement, privée, supprimée avec l\'
   }
   const t1 = await sendTag('aaaa');
   assert.equal(t1.article.tag_url, `${BASE}/img/${t1.folder}/web.webp`);
-  assert.equal(t1.article.tag_original, `${BASE}/img/${t1.folder}/original.jpg`);
+  assert.match(t1.article.tag_original, new RegExp(`^${BASE}/img/${t1.folder}/original\\.jpg\\?k=`));
+  assert.equal((await call(env, 'GET', `/img/${t1.folder}/original.jpg`, { auth: false })).status, 404);
   const pub = (await (await call(env, 'GET', '/api/articles', { auth: false })).json()).articles[0];
   assert.equal(pub.tag_url, undefined, 'étiquette non publique');
   // mauvais emplacement
@@ -483,7 +493,7 @@ test('détourage : version transparente à côté de l\'originale, refus, vérif
   assert.match(art.pic_1, /cut-web\.webp\?v=\d+$/);
   assert.match(art.thumb_1, /cut-thumb\.webp\?v=\d+$/);
   assert.match(art.plain_1, /\/web\.webp$/);
-  assert.match(art.original_1, /original\.jpg$/); // l'originale est intacte
+  assert.match(art.original_1, /original\.jpg\?k=/); // l'originale est intacte
   assert.match(Buffer.from(env.PHOTOS.map.get(`${folder}/cut-thumb.webp`).buf).toString(), /^SMALL\(CUT\(/);
   let pub = (await (await call(env, 'GET', `/api/articles/${a.id}`, { auth: false })).json()).article;
   assert.match(pub.pic_1, /cut-web/);

@@ -103,6 +103,34 @@
             text-align: center;
         }
 
+        /* Message affiché sous le logo (chargement impossible, aucune image) */
+        .loading.message {
+            top: 62%;
+            z-index: 3;
+            width: 90%;
+            font-family: var(--font);
+            font-size: 16px;
+        }
+
+        .loading.message p + p {
+            margin-top: 14px;
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .loading.message a,
+        .loading.message button {
+            font: inherit;
+            color: var(--ink);
+            background: var(--surface);
+            border: 1px solid var(--ink);
+            border-radius: var(--radius-pill);
+            padding: 10px 18px;
+            text-decoration: none;
+            cursor: pointer;
+        }
+
         .spinner {
             border: 3px solid #f3f3f3;
             border-top: 3px solid var(--ink);
@@ -122,7 +150,7 @@
 <body>
 	<div class="container" id="container">
 		<div class="center-logo">
-			<img src="https://raw.githubusercontent.com/jia999999/CommedesArchives/main/COMMEdesARCHIVES_LOGO.png" 
+			<img src="COMMEdesARCHIVES_LOGO.png" 
 				 alt="Logo" class="logo">
 		</div>
 
@@ -177,11 +205,7 @@
 
             } catch (error) {
                 console.error('Erreur:', error);
-                loading.innerHTML = '<p>Erreur de chargement<br>Utilisation du mode démo</p>';
-                setTimeout(() => {
-                    loading.style.display = 'none';
-                    createFallbackAnimation();
-                }, 2000);
+                showMessage('Chargement impossible', true);
             }
         }
 
@@ -198,6 +222,8 @@
                     allImages.push(image);
                 }
             });
+
+            if (!allImages.length) { showMessage('Aucune pièce à afficher ici pour le moment', false); return; }
 
             console.log(`Total products: ${products.length}, Images with front=Y: ${allImages.length}`);
 
@@ -267,59 +293,17 @@
             }, 2000);
         }
 
-        function createFallbackAnimation() {
-            const numImages = 50;
-            const topics = ['fashion', 'style', 'clothing', 'design', 'art', 'minimal'];
-            const fragment = document.createDocumentFragment();
-            
-            /* ========================================
-               ADAPTATION MOBILE DU RAYON ICI
-               ======================================== */
-            const isMobile = window.innerWidth <= 768;
-            const baseRadius = isMobile ? 150 : 280;
-            const radiusVariation = isMobile ? 60 : 120;
-            /* ======================================== */
-            
-            for (let i = 0; i < numImages; i++) {
-                const img = document.createElement('img');
-                const topic = topics[Math.floor(Math.random() * topics.length)];
-                const randomId = Math.floor(Math.random() * 1000);
-                img.src = `https://source.unsplash.com/random/200x200?${topic}&sig=${randomId}`;
-                img.className = 'image';
-                img.loading = 'eager';
-                
-                // Redirection vers le catalogue au clic
-                img.addEventListener('click', () => {
-                    window.location.href = 'catalogue-api.html';
-                });
-                
-                img.style.left = `${centerX - 50}px`;
-                img.style.top = `${centerY - 50}px`;
-                img.style.opacity = '0';
-                
-                fragment.appendChild(img);
-                
-                setTimeout(() => {
-                    const angle = (i / numImages) * Math.PI * 2;
-                    const radius = baseRadius + Math.random() * radiusVariation;
-                    const finalX = centerX + Math.cos(angle) * radius - 50;
-                    const finalY = centerY + Math.sin(angle) * radius - 50;
-                    const rotation = Math.random() * 360 - 180;
-                    const duration = 1.5 + Math.random() * 0.5;
-                    
-                    img.style.transition = `all ${duration}s cubic-bezier(0.34, 1.56, 0.64, 1)`;
-                    img.style.opacity = '1';
-                    img.style.left = `${finalX}px`;
-                    img.style.top = `${finalY}px`;
-                    img.style.transform = `rotate(${rotation}deg)`;
-                }, i * 30);
-            }
-
-            container.appendChild(fragment);
-            
-            setTimeout(() => {
-                animateRotation();
-            }, 2000);
+        // Pas d'images à montrer : un message clair et un accès au catalogue
+        function showMessage(text, retry) {
+            loading.className = 'loading message';
+            loading.style.display = '';
+            loading.innerHTML = `<p>${text}</p><p>${retry ? '<button type="button" id="retry">Réessayer</button>' : ''}<a href="catalogue-api.html">Voir le catalogue</a></p>`;
+            const button = document.getElementById('retry');
+            if (button) button.addEventListener('click', () => {
+                loading.className = 'loading';
+                loading.innerHTML = '<div class="spinner"></div><p>Chargement des images...</p>';
+                loadData();
+            });
         }
 
         // Animation continue de rotation infinie optimisée

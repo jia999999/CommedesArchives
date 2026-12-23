@@ -77,12 +77,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/site/')) {
       const name = url.pathname.slice(6) || 'index.html';
-      if (!/^[\w.-]+\.(html|png)$/.test(name)) { res.writeHead(404); return res.end(); }
+      if (!/^[\w.-]+\.(html|png|webmanifest|css|js)$/.test(name)) { res.writeHead(404); return res.end(); }
       let data = await readFile(new URL(name, SITE_DIR));
       if (name.endsWith('.html')) {
         data = data.toString('utf8').replace(/const API_URL = '[^']*';/, `const API_URL = 'http://localhost:${PORT}';`);
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      } else res.writeHead(200, { 'Content-Type': 'image/png' });
+      } else res.writeHead(200, { 'Content-Type': { png: 'image/png', css: 'text/css', js: 'text/javascript', webmanifest: 'application/manifest+json' }[name.split('.').pop()] });
       return res.end(data);
     }
     const chunks = [];
