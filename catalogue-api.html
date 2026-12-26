@@ -813,6 +813,19 @@
             pushLayer('detail', `?p=${encodeURIComponent(p.id)}`);
         }
 
+        // Défilés Homme Plus sur firstVIEW : saison → numéro de la page du défilé.
+        // N'ajouter que des pages vérifiées : une saison absente n'affiche aucun lien.
+        const SHOW_GAMME = 'COMME des GARÇONS HOMME PLUS';
+        const SHOW_IDS = { '2003 A/W': 9581 };
+        function showLink(p) {
+            const m = String(p.saison || '').trim().match(/^(\d{4})\s*(S\/S|A\/W)$/);
+            const id = m && String(p.gamme || '').trim() === SHOW_GAMME && SHOW_IDS[`${m[1]} ${m[2]}`];
+            return id ? {
+                url: `https://www.firstview.com/collection_images.php?id=${id}`,
+                label: `Voir le défilé ${m[2] === 'A/W' ? 'automne-hiver' : 'printemps-été'} ${m[1]}`,
+            } : null;
+        }
+
         function fillDetail(p) {
             const pics = [1, 2, 3, 4, 5, 6].map((n) => p['pic_' + n]).filter(Boolean);
             const thumbs = [1, 2, 3, 4, 5, 6].filter((n) => p['pic_' + n]).map((n) => p['thumb_' + n] || p['pic_' + n]);
@@ -831,12 +844,14 @@
                 ['Couleur', p.color ? `${c && c.css ? colorDot(p.color) : ''}${esc(c ? c.label : p.color)}` : '', true],
                 ['Composition', p.material], ['Collaboration', p.collab], ['Année AD', p.ad ? 'AD' + p.ad : ''],
             ].filter((r) => r[1]);
+            const show = showLink(p);
             $('detailInfo').innerHTML = `
                 <h1 class="d-name">${esc(p.code || 'Sans code')}</h1>
                 ${p.gamme ? `<div class="d-sub">${esc(p.gamme)}</div>` : ''}
                 <dl class="specs">${rows.map(([k, v, html]) => `<div class="spec"><dt>${k}</dt><dd>${html ? v : esc(v)}</dd></div>`).join('')}</dl>
                 ${p.ocr ? `<details class="label-text"><summary>${ico('right')}Texte de l'étiquette</summary><pre>${esc(p.ocr)}</pre></details>` : ''}
                 <div class="d-actions">
+                    ${show ? `<a class="btn-pill light" href="${esc(show.url)}" target="_blank" rel="noopener">${show.label}${ico('right')}</a>` : ''}
                     <button type="button" class="btn-pill dark admin-only" data-edit="${esc(p.id)}">${ico('edit')}Modifier cette pièce</button>
                 </div>`;
         }
