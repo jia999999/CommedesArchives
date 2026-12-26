@@ -130,21 +130,6 @@
             text-decoration: none;
             cursor: pointer;
         }
-
-        .spinner {
-            border: 3px solid #f3f3f3;
-            border-top: 3px solid var(--ink);
-            border-radius: 50%;
-            width: 40px;
-            height: 40px;
-            animation: spin 1s linear infinite;
-            margin: 20px auto;
-        }
-
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
-        }
     </style>
 </head>
 <body>
@@ -154,10 +139,8 @@
 				 alt="Logo" class="logo">
 		</div>
 
-		<div class="loading" id="loading">
-			<div class="spinner"></div>
-			<p>Chargement des images...</p>
-		</div>
+		<!-- Vide au démarrage : seul le logo est visible pendant le chargement -->
+		<div class="loading" id="loading" style="display: none"></div>
 	</div>
 
     <script>
@@ -300,8 +283,8 @@
             loading.innerHTML = `<p>${text}</p><p>${retry ? '<button type="button" id="retry">Réessayer</button>' : ''}<a href="catalogue-api.html">Voir le catalogue</a></p>`;
             const button = document.getElementById('retry');
             if (button) button.addEventListener('click', () => {
-                loading.className = 'loading';
-                loading.innerHTML = '<div class="spinner"></div><p>Chargement des images...</p>';
+                button.disabled = true;
+                button.textContent = 'Nouvel essai…';
                 loadData();
             });
         }
