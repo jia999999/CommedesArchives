@@ -813,23 +813,17 @@
             pushLayer('detail', `?p=${encodeURIComponent(p.id)}`);
         }
 
-        // Défilés Homme Plus. Page firstVIEW quand son numéro est vérifié, sinon page CDG Archive,
-        // qui couvre toutes les saisons de SHOW_FIRST à SHOW_LAST. Hors de ces listes : aucun lien.
-        // Deux fois par an, avancer SHOW_LAST quand https://cdgarchive.com/runways publie la saison suivante.
+        // Défilés Homme Plus sur firstVIEW : saison → numéro de la page du défilé.
+        // N'ajouter que des pages vérifiées : une saison absente n'affiche aucun lien.
         const SHOW_GAMME = 'COMME des GARÇONS HOMME PLUS';
-        const SHOW_FIRSTVIEW = { '2003 A/W': 9581, '2010 A/W': 23328 };
-        const SHOW_FIRST = '2008 S/S', SHOW_LAST = '2027 S/S';
+        const SHOW_IDS = { '2003 A/W': 9581, '2010 A/W': 23328 };
         function showLink(p) {
             const m = String(p.saison || '').trim().match(/^(\d{4})\s*(S\/S|A\/W)$/);
-            if (!m || String(p.gamme || '').trim() !== SHOW_GAMME) return null;
-            const saison = `${m[1]} ${m[2]}`, key = seasonKey(saison);
-            const id = SHOW_FIRSTVIEW[saison];
-            if (!id && (key < seasonKey(SHOW_FIRST) || key > seasonKey(SHOW_LAST))) return null;
-            return {
-                url: id ? `https://www.firstview.com/collection_images.php?id=${id}`
-                    : `https://cdgarchive.com/runways/COMME_DES_GARCONS_HOMME_PLUS-${m[1]}${m[2].replace('/', '')}`,
+            const id = m && String(p.gamme || '').trim() === SHOW_GAMME && SHOW_IDS[`${m[1]} ${m[2]}`];
+            return id ? {
+                url: `https://www.firstview.com/collection_images.php?id=${id}`,
                 label: `Voir le défilé ${m[2] === 'A/W' ? 'automne-hiver' : 'printemps-été'} ${m[1]}`,
-            };
+            } : null;
         }
 
         function fillDetail(p) {
