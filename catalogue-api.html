@@ -816,7 +816,7 @@
         // Défilés Homme Plus sur firstVIEW : saison → numéro de la page du défilé.
         // N'ajouter que des pages vérifiées : une saison absente n'affiche aucun lien.
         const SHOW_GAMME = 'COMME des GARÇONS HOMME PLUS';
-        const SHOW_IDS = { '2003 A/W': 9581 };
+        const SHOW_IDS = { '2003 A/W': 9581, '2010 A/W': 23328 };
         function showLink(p) {
             const m = String(p.saison || '').trim().match(/^(\d{4})\s*(S\/S|A\/W)$/);
             const id = m && String(p.gamme || '').trim() === SHOW_GAMME && SHOW_IDS[`${m[1]} ${m[2]}`];
